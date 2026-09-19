@@ -1,0 +1,6 @@
+{
+  "name": "HỆ THỐNG KIỂM TRA TRỰC TUYẾN",
+  "description": "Ứng dụng tạo đề thi, quản lý lớp học và chấm điểm tự động hỗ trợ AI dành cho giáo viên và học sinh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

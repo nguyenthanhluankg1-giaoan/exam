@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "Teacher": {
+      "title": "Teacher",
+      "description": "A teacher who can create classes and exams.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["teacher"] }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Class": {
+      "title": "Class",
+      "description": "A class created by a teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "academicYearId": { "type": "string" },
+        "students": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "teacherId", "students"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "An exam created by a teacher for a specific class.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "academicYearId": { "type": "string" },
+        "classId": { "type": "string" },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "type": { "type": "string", "enum": ["single_choice", "multiple_choice", "matching", "drag_and_drop", "essay"] },
+              "text": { "type": "string" },
+              "options": { "type": "array", "items": { "type": "string" } },
+              "correctAnswer": { "type": "any" },
+              "points": { "type": "number" }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "title", "teacherId", "classId", "questions"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "A student's submission for an exam.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "examId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "classId": { "type": "string" },
+        "academicYearId": { "type": "string" },
+        "answers": { "type": "object" },
+        "score": { "type": "number" },
+        "feedback": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "examId", "studentId", "studentName", "classId", "answers"]
+    },
+    "CommentTemplate": {
+      "title": "CommentTemplate",
+      "description": "A template for automatic feedback based on score range.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "minScore": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "text": { "type": "string" }
+      },
+      "required": ["id", "teacherId", "minScore", "maxScore", "text"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "A teaching year defined by a teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "isCurrent": { "type": "boolean" },
+        "teacherId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "isCurrent", "teacherId"]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": "Teacher",
+      "description": "Teacher profiles."
+    },
+    "/classes/{classId}": {
+      "schema": "Class",
+      "description": "Classes information."
+    },
+    "/exams/{examId}": {
+      "schema": "Exam",
+      "description": "Exam definitions."
+    },
+    "/submissions/{submissionId}": {
+      "schema": "Submission",
+      "description": "Student exam submissions."
+    },
+    "/comment_templates/{templateId}": {
+      "schema": "CommentTemplate",
+      "description": "Automatic feedback templates."
+    },
+    "/academic_years/{yearId}": {
+      "schema": "AcademicYear",
+      "description": "Teaching years."
+    }
+  }
+}

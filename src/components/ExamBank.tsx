@@ -118,8 +118,8 @@ export default function ExamBank({ onEdit }: { onEdit: (exam: Exam) => void }) {
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-700">
-      <div className="flex flex-col gap-4">
+    <div className="space-y-4 animate-in fade-in duration-500">
+      <div className="flex flex-col gap-3">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h2 className="text-2xl font-serif text-[#2A2D24]">Ngân hàng câu hỏi</h2>
@@ -139,7 +139,7 @@ export default function ExamBank({ onEdit }: { onEdit: (exam: Exam) => void }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-4 bg-[#F7F4EF]/50 p-4 rounded-[24px] border border-[#E5E0D5]">
+        <div className="flex flex-wrap gap-3 bg-[#F7F4EF]/50 p-3 rounded-2xl border border-[#E5E0D5]">
           <div className="flex items-center gap-2">
             <span className="text-[9px] font-black uppercase tracking-widest text-[#9A9A8C]">Khối:</span>
             <select 

@@ -149,29 +149,29 @@ export default function StudentPortal() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F7FF] text-slate-800 flex flex-col items-center justify-center p-6 md:p-12 font-sans selection:bg-blue-100 selection:text-blue-900">
-      <div className="w-full max-w-2xl space-y-12">
-        <div className="text-center space-y-4 animate-in fade-in slide-in-from-top-12 duration-1000 ease-out">
-          <div className="mx-auto w-20 h-20 bg-slate-900 text-white rounded-[32px] flex items-center justify-center shadow-xl shadow-slate-200 border-4 border-white rotate-3 hover:rotate-0 transition-transform duration-500">
-            <GraduationCap size={44} className="text-blue-500" />
+    <div className="min-h-screen bg-[#F0F7FF] text-slate-800 flex flex-col items-center justify-start pt-6 md:pt-8 pb-6 px-4 font-sans selection:bg-blue-100 selection:text-blue-900">
+      <div className="w-full max-w-lg space-y-5">
+        <div className="text-center space-y-2.5 animate-in fade-in slide-in-from-top-8 duration-700 ease-out">
+          <div className="mx-auto w-14 h-14 bg-slate-900 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-slate-200 border-2 border-white rotate-2 hover:rotate-0 transition-transform duration-500">
+            <GraduationCap size={30} className="text-blue-500" />
           </div>
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[9px] font-black uppercase tracking-widest mb-3 border border-blue-100">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[9px] font-black uppercase tracking-widest mb-1.5 border border-blue-100">
               Student Access Point
             </div>
-            <h1 className="text-4xl md:text-5xl font-serif text-slate-900 font-black leading-tight">DÀNH CHO HỌC SINH</h1>
-            <p className="text-slate-400 text-base mt-2 font-medium italic opacity-80">Trải nghiệm thi cử hiện đại & thông minh</p>
+            <h1 className="text-2xl md:text-3xl font-serif text-slate-900 font-black leading-tight">DÀNH CHO HỌC SINH</h1>
+            <p className="text-slate-400 text-xs mt-1 font-medium italic opacity-80">Trải nghiệm thi cử hiện đại & thông minh</p>
           </div>
         </div>
 
         {submitted ? (
-          <div className="bg-white p-10 md:p-12 rounded-[48px] border border-blue-100/50 shadow-2xl shadow-blue-100 text-center space-y-8 animate-in zoom-in-95 duration-700">
-            <div className="mx-auto w-20 h-20 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center shadow-inner">
-              <CheckCircle2 size={44} />
+          <div className="bg-white p-6 md:p-7 rounded-3xl border border-blue-100/50 shadow-xl shadow-blue-100 text-center space-y-5 animate-in zoom-in-95 duration-500">
+            <div className="mx-auto w-14 h-14 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center shadow-inner">
+              <CheckCircle2 size={32} />
             </div>
-            <div className="space-y-3">
-              <h2 className="text-3xl font-serif text-slate-900 font-black">Nộp bài thành công!</h2>
-              <p className="text-slate-500 text-base leading-relaxed font-medium">Kết quả của bạn đã được hệ thống AI xử lý và gửi đến giáo viên quản lý.</p>
+            <div className="space-y-2">
+              <h2 className="text-xl font-serif text-slate-900 font-black">Nộp bài thành công!</h2>
+              <p className="text-slate-500 text-sm leading-relaxed font-medium">Kết quả của bạn đã được hệ thống xử lý và gửi đến giáo viên quản lý.</p>
             </div>
             <button
               onClick={() => {
@@ -179,25 +179,25 @@ export default function StudentPortal() {
                 setSelectedStudent(null);
                 handleBackToCode();
               }}
-              className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95"
+              className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-lg shadow-slate-200 active:scale-95"
             >
               Quay lại trang chủ
             </button>
           </div>
         ) : (
-          <div className="bg-white p-8 md:p-10 rounded-[40px] border border-blue-100/50 shadow-2xl shadow-blue-100 space-y-8">
+          <div className="bg-white p-5 md:p-6 rounded-3xl border border-blue-100/50 shadow-xl shadow-blue-100 space-y-5">
             {!selectedClass ? (
-              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-700">
-                <div className="space-y-2">
-                  <h3 className="font-serif text-2xl text-slate-900 font-black flex items-center gap-4">
-                    <span className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-black shadow-sm">1</span>
+              <div className="space-y-5 animate-in fade-in slide-in-from-bottom-6 duration-500">
+                <div className="space-y-1">
+                  <h3 className="font-serif text-lg md:text-xl text-slate-900 font-black flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-black shadow-sm">1</span>
                     Vào lớp học
                   </h3>
-                  <p className="text-slate-400 font-medium ml-14 text-sm">Nhập mã lớp học do giáo viên cung cấp</p>
+                  <p className="text-slate-400 font-medium ml-11 text-xs">Nhập mã lớp học do giáo viên cung cấp</p>
                 </div>
                 
-                <form onSubmit={handleVerifyCode} className="space-y-6">
-                  <div className="space-y-4">
+                <form onSubmit={handleVerifyCode} className="space-y-4">
+                  <div className="space-y-2.5">
                     <div className="relative group">
                       <input
                         type="text"
@@ -207,15 +207,15 @@ export default function StudentPortal() {
                         onChange={(e) => setClassCode(e.target.value.replace(/\D/g, ""))}
                         placeholder="VD: 1234"
                         className={cn(
-                          "w-full p-6 bg-slate-50 border-2 border-slate-100 rounded-[24px] focus:border-blue-500 focus:bg-white outline-none text-2xl font-black text-center tracking-[0.2em] placeholder-slate-200 transition-all shadow-inner",
+                          "w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-blue-500 focus:bg-white outline-none text-xl font-black text-center tracking-[0.2em] placeholder-slate-300 transition-all shadow-inner",
                           classError && "border-rose-200 bg-rose-50/30 focus:border-rose-500"
                         )}
                         required
                       />
-                      <div className="absolute inset-0 rounded-[24px] border-2 border-blue-500 opacity-0 group-focus-within:opacity-10 pointer-events-none transition-opacity"></div>
+                      <div className="absolute inset-0 rounded-2xl border-2 border-blue-500 opacity-0 group-focus-within:opacity-10 pointer-events-none transition-opacity"></div>
                     </div>
                     {classError && (
-                      <div className="flex items-center justify-center gap-2 text-rose-500 text-[9px] font-black uppercase tracking-widest bg-rose-50 py-1.5 rounded-full border border-rose-100">
+                      <div className="flex items-center justify-center gap-1.5 text-rose-500 text-[9px] font-black uppercase tracking-widest bg-rose-50 py-1 rounded-full border border-rose-100">
                         <XCircle size={12} />
                         {classError}
                       </div>
@@ -225,34 +225,34 @@ export default function StudentPortal() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 disabled:opacity-50 flex items-center justify-center gap-3 group active:scale-95"
+                    className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-lg shadow-slate-200 disabled:opacity-50 flex items-center justify-center gap-2 group active:scale-95"
                   >
                     {loading ? "Đang xác thực..." : "Tiếp tục tham gia"}
-                    <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight size={15} className="group-hover:translate-x-1 transition-transform" />
                   </button>
                 </form>
               </div>
             ) : !isStudentConfirmed ? (
-              <div className="space-y-8 animate-in fade-in slide-in-from-right-8 duration-700">
-                <div className="flex items-center gap-4">
-                  <button onClick={handleBackToCode} className="w-10 h-10 flex items-center justify-center bg-slate-50 rounded-xl text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm">
-                    <ChevronLeft size={20} />
+              <div className="space-y-4 animate-in fade-in slide-in-from-right-6 duration-500">
+                <div className="flex items-center gap-2.5">
+                  <button onClick={handleBackToCode} className="w-8 h-8 flex items-center justify-center bg-slate-50 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm">
+                    <ChevronLeft size={18} />
                   </button>
-                  <h3 className="font-serif text-2xl text-slate-900 font-black flex items-center gap-3">
-                    <span className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-black shadow-sm">2</span>
+                  <h3 className="font-serif text-lg md:text-xl text-slate-900 font-black flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-black shadow-sm">2</span>
                     Xác nhận danh tính
                   </h3>
                 </div>
-                <div className="bg-blue-50/50 p-5 rounded-2xl border border-blue-100/50 flex items-center justify-between">
-                  <div className="space-y-1">
+                <div className="bg-blue-50/50 px-4 py-3 rounded-xl border border-blue-100/50 flex items-center justify-between">
+                  <div className="space-y-0.5">
                     <p className="text-[9px] font-black text-blue-500 uppercase tracking-widest">Đang ở lớp học</p>
-                    <p className="text-slate-900 font-black text-lg">{selectedClass.name}</p>
+                    <p className="text-slate-900 font-black text-base">{selectedClass.name}</p>
                   </div>
-                  <School className="text-blue-200" size={24} />
+                  <School className="text-blue-300" size={20} />
                 </div>
-                <div className="space-y-6">
-                  <div className="space-y-4">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Chọn tên của bạn từ danh sách *</label>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Chọn tên của bạn từ danh sách *</label>
                     <div className="relative">
                       <select
                         value={selectedStudent?.id || ""}
@@ -260,7 +260,7 @@ export default function StudentPortal() {
                           const student = selectedClass.students.find(s => s.id === e.target.value);
                           if (student) setSelectedStudent(student);
                         }}
-                        className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-[24px] focus:border-blue-500 focus:bg-white outline-none text-lg font-bold transition-all shadow-inner appearance-none cursor-pointer"
+                        className="w-full p-3.5 pr-10 bg-slate-50 border-2 border-slate-100 rounded-xl focus:border-blue-500 focus:bg-white outline-none text-sm font-bold transition-all shadow-inner appearance-none cursor-pointer"
                       >
                         <option value="" disabled>--- Nhấn vào đây để chọn tên ---</option>
                         {selectedClass.students.map((student) => (
@@ -269,27 +269,27 @@ export default function StudentPortal() {
                           </option>
                         ))}
                       </select>
-                      <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                        <ChevronLeft size={20} className="-rotate-90" />
+                      <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                        <ChevronLeft size={16} className="-rotate-90" />
                       </div>
                     </div>
                   </div>
 
                   {selectedStudent && (
                     <motion.div 
-                      initial={{ opacity: 0, y: 10 }}
+                      initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="bg-blue-600 text-white p-6 rounded-[24px] shadow-xl shadow-blue-500/20 flex items-center justify-between group"
+                      className="bg-blue-600 text-white px-4 py-3 rounded-xl shadow-md shadow-blue-500/20 flex items-center justify-between group"
                     >
                       <div>
-                        <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-60">Bạn đã chọn</p>
-                        <p className="text-xl font-black">{selectedStudent.name}</p>
+                        <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-70">Bạn đã chọn</p>
+                        <p className="text-base font-black">{selectedStudent.name}</p>
                       </div>
                       <button 
                         onClick={() => setSelectedStudent(null)}
-                        className="p-2 hover:bg-white/10 rounded-full transition-colors"
+                        className="p-1.5 hover:bg-white/10 rounded-full transition-colors"
                       >
-                        <ArrowRight className="rotate-180 opacity-40" size={16} />
+                        <ArrowRight className="rotate-180 opacity-60" size={14} />
                       </button>
                     </motion.div>
                   )}
@@ -302,53 +302,53 @@ export default function StudentPortal() {
                       }
                     }}
                     disabled={!selectedStudent}
-                    className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 flex items-center justify-center gap-3 group active:scale-95 disabled:opacity-50"
+                    className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-2 group active:scale-95 disabled:opacity-50"
                   >
                     Tiếp tục vào thi
-                    <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight size={15} className="group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-700">
-                <div className="flex items-center gap-4">
-                  <button onClick={() => { setIsStudentConfirmed(false); setExamError(null); }} className="w-10 h-10 flex items-center justify-center bg-slate-50 rounded-xl text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm">
-                    <ChevronLeft size={20} />
+              <div className="space-y-4 animate-in fade-in slide-in-from-bottom-6 duration-500">
+                <div className="flex items-center gap-2.5">
+                  <button onClick={() => { setIsStudentConfirmed(false); setExamError(null); }} className="w-8 h-8 flex items-center justify-center bg-slate-50 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm">
+                    <ChevronLeft size={18} />
                   </button>
-                  <h3 className="font-serif text-2xl text-slate-900 font-black flex items-center gap-3">
-                    <span className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-black shadow-sm">4</span>
+                  <h3 className="font-serif text-lg md:text-xl text-slate-900 font-black flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-black shadow-sm">3</span>
                     Bắt đầu bài thi
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-3">
                   {examError && (
-                    <div className="p-6 bg-rose-50 border border-rose-100 rounded-[24px] flex items-center gap-4 animate-in shake-in duration-500">
-                      <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-xl flex items-center justify-center shrink-0 shadow-sm">
-                        <XCircle size={24} />
+                    <div className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-3 animate-in shake-in duration-500">
+                      <div className="w-8 h-8 bg-rose-100 text-rose-600 rounded-lg flex items-center justify-center shrink-0 shadow-sm">
+                        <XCircle size={18} />
                       </div>
                       <p className="text-rose-700 font-black text-[10px] leading-relaxed uppercase tracking-wide">{examError}</p>
                     </div>
                   )}
                   {loading && !examError ? (
-                    <div className="text-center py-10 space-y-4">
-                      <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                    <div className="text-center py-8 space-y-3">
+                      <div className="w-7 h-7 border-3 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
                       <p className="text-slate-400 text-[9px] font-black uppercase tracking-widest">Đang tải dữ liệu phòng thi...</p>
                     </div>
                   ) : exams.length === 0 ? (
-                    <div className="text-center py-16 space-y-4 bg-slate-50/50 rounded-[32px] border-2 border-dashed border-slate-100">
-                      <ClipboardList size={48} className="mx-auto text-slate-200" />
+                    <div className="text-center py-10 space-y-3 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-100">
+                      <ClipboardList size={36} className="mx-auto text-slate-200" />
                       <p className="text-slate-400 font-black text-[9px] uppercase tracking-widest">Hiện không có bài thi nào đang mở.</p>
                     </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       {exams.map((exam) => (
                         <div
                           key={exam.id}
-                          className="p-8 rounded-[32px] border border-slate-100 bg-slate-50/30 flex flex-col md:flex-row md:items-center justify-between gap-6 group hover:border-blue-500 hover:bg-white hover:shadow-2xl hover:shadow-blue-100 transition-all duration-500"
+                          className="p-4 md:p-5 rounded-2xl border border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group hover:border-blue-500 hover:bg-white hover:shadow-lg hover:shadow-blue-100 transition-all duration-300"
                         >
-                          <div className="space-y-2">
-                            <h4 className="font-black text-xl text-slate-900 group-hover:text-blue-500 transition-colors leading-tight">{exam.title}</h4>
-                            <div className="flex items-center gap-2">
+                          <div className="space-y-1.5 min-w-0">
+                            <h4 className="font-black text-base text-slate-900 group-hover:text-blue-600 transition-colors leading-tight">{exam.title}</h4>
+                            <div className="flex items-center flex-wrap gap-1.5">
                               <span className="px-2 py-0.5 rounded-full bg-white border border-slate-100 text-[8px] font-black uppercase tracking-widest text-slate-400">
                                 {exam.questions.length} CÂU HỎI
                               </span>
@@ -357,7 +357,7 @@ export default function StudentPortal() {
                                   {exam.duration} PHÚT
                                 </span>
                               )}
-                              <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest shadow-lg shadow-blue-500/20">
+                              <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest">
                                 {parseFloat(exam.questions.reduce((a, b) => a + b.points, 0).toFixed(2))} ĐIỂM
                               </span>
                             </div>
@@ -365,10 +365,10 @@ export default function StudentPortal() {
                           <button
                             onClick={() => handleStartExam(exam)}
                             disabled={loading}
-                            className="bg-slate-900 text-white px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all flex items-center justify-center gap-3 shadow-xl shadow-slate-200 active:scale-95 disabled:opacity-50 group/btn"
+                            className="shrink-0 bg-slate-900 text-white px-5 py-2.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all flex items-center justify-center gap-2 shadow-md shadow-slate-200 active:scale-95 disabled:opacity-50 group/btn"
                           >
                             Bắt đầu làm bài
-                            <ArrowRight size={18} className="group-hover/btn:translate-x-1 transition-transform" />
+                            <ArrowRight size={14} className="group-hover/btn:translate-x-1 transition-transform" />
                           </button>
                         </div>
                       ))}
@@ -606,7 +606,7 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#F0F7FF] text-slate-800 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
       {/* Header */}
-      <header id="exam-taker-header" className="shrink-0 min-h-[80px] md:min-h-[92px] px-6 md:px-10 py-4 bg-white/95 border-b border-blue-100/80 flex justify-between items-center sticky top-0 z-50 backdrop-blur-2xl shadow-sm">
+      <header id="exam-taker-header" className="shrink-0 min-h-[64px] md:min-h-[70px] px-4 md:px-6 py-2.5 bg-white/95 border-b border-blue-100/80 flex justify-between items-center sticky top-0 z-50 backdrop-blur-2xl shadow-sm">
         <div className="flex items-center gap-4 min-w-0">
           {timeLeft !== null && (
             <div className={cn(
@@ -645,7 +645,7 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
       </header>
 
       {/* Progress */}
-      <div className="shrink-0 h-1.5 bg-slate-100 w-full sticky top-[80px] md:top-[92px] z-40">
+      <div className="shrink-0 h-1.5 bg-slate-100 w-full sticky top-[64px] md:top-[70px] z-40">
         <div 
           className="h-full bg-blue-600 transition-all duration-500 ease-out" 
           style={{ width: `${(answeredCount / processedQuestions.length) * 100}%` }}
@@ -669,9 +669,9 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
         <main
           ref={scrollContainerRef}
           onScroll={handleQuestionScroll}
-          className="flex-1 min-w-0 lg:overflow-y-auto px-4 sm:px-6 md:px-10 py-6 md:py-8"
+          className="flex-1 min-w-0 lg:overflow-y-auto px-4 sm:px-6 py-4 md:py-5"
         >
-          <div className="max-w-4xl mx-auto space-y-6 pb-16">
+          <div className="max-w-4xl mx-auto space-y-4 pb-10">
             {processedQuestions.map((question, qIndex) => {
               const answered = isQuestionAnswered(question);
               const isActive = qIndex === activeQuestionIndex;
@@ -681,7 +681,7 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
                   id={`question-card-${question.id}`}
                   onClick={() => setActiveQuestionIndex(qIndex)}
                   className={cn(
-                    "scroll-mt-28 lg:scroll-mt-6 bg-white rounded-[28px] border-2 p-5 sm:p-7 space-y-5 shadow-sm transition-all",
+                    "scroll-mt-24 lg:scroll-mt-4 bg-white rounded-3xl border-2 p-4 sm:p-6 space-y-4 shadow-sm transition-all",
                     isActive
                       ? "border-blue-400 shadow-lg shadow-blue-100/70"
                       : answered

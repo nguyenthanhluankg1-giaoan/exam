@@ -127,22 +127,22 @@ export default function AcademicYearManager() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+    <div className="max-w-5xl mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-serif font-black text-slate-900 mb-2">Quản lý năm học</h1>
-          <p className="text-slate-500 font-medium">Kết chuyển dữ liệu và lưu trữ lịch sử giảng dạy</p>
+          <h1 className="text-2xl md:text-3xl font-serif font-black text-slate-900 mb-1">Quản lý năm học</h1>
+          <p className="text-slate-500 text-sm font-medium">Kết chuyển dữ liệu và lưu trữ lịch sử giảng dạy</p>
         </div>
         <button
           onClick={() => setShowNewYearModal(true)}
-          className="flex items-center gap-2 bg-blue-600 text-white px-6 py-4 rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-blue-700 transition-all shadow-xl shadow-blue-200"
+          className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-200"
         >
-          <Plus size={18} />
+          <Plus size={16} />
           Bắt đầu năm học mới
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-4">
           <h2 className="text-sm font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Lịch sử năm học</h2>
           {years.length === 0 ? (

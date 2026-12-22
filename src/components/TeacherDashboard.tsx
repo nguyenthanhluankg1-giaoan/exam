@@ -45,7 +45,7 @@ export default function TeacherDashboard() {
     <div className="flex min-h-screen bg-[#F0F7FF]">
       {/* Sidebar */}
       <aside className="w-72 bg-sky-600 flex flex-col sticky top-0 h-screen shadow-2xl z-20 transition-all">
-        <div id="teacher-sidebar-header" className="p-8 md:p-9 min-h-[96px] flex items-center gap-4 border-b border-white/10">
+        <div id="teacher-sidebar-header" className="p-5 min-h-[68px] flex items-center gap-3 border-b border-white/10">
           <div className="w-11 h-11 bg-white rounded-2xl flex items-center justify-center shadow-lg shadow-black/5 shrink-0">
             <GraduationCap size={24} className="text-sky-600" />
           </div>
@@ -118,9 +118,9 @@ export default function TeacherDashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-6 md:p-10 overflow-y-auto bg-[#F0F7FF]">
+      <main className="flex-1 p-4 md:p-6 overflow-y-auto bg-[#F0F7FF]">
         {currentView === "dashboard" && (
-          <div className="max-w-5xl mx-auto space-y-10 animate-in fade-in slide-in-from-bottom-8 duration-1000 ease-out">
+          <div className="max-w-5xl mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest mb-3 border border-blue-100">
@@ -166,15 +166,15 @@ export default function TeacherDashboard() {
                     if (card.id === "exams") setEditingExam(null);
                     setCurrentView(card.id as View);
                   }}
-                  className="group relative p-8 bg-white rounded-[32px] border border-slate-100 hover:border-blue-200 hover:shadow-2xl hover:shadow-blue-200/20 transition-all duration-500 text-left flex flex-col justify-between overflow-hidden"
+                  className="group relative p-5 bg-white rounded-3xl border border-slate-100 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-200/20 transition-all duration-300 text-left flex flex-col justify-between overflow-hidden"
                 >
-                  <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-50 rounded-full scale-0 group-hover:scale-100 transition-transform duration-700 -z-0"></div>
+                  <div className="absolute -top-10 -right-10 w-36 h-36 bg-blue-50 rounded-full scale-0 group-hover:scale-100 transition-transform duration-500 -z-0"></div>
                   <div className="relative z-10">
-                    <div className={cn("p-4 rounded-xl w-fit mb-6 text-white shadow-lg transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6", card.color)}>
-                      <card.icon size={22} />
+                    <div className={cn("p-3 rounded-xl w-fit mb-4 text-white shadow-lg transition-transform duration-300 group-hover:scale-105", card.color)}>
+                      <card.icon size={20} />
                     </div>
-                    <h3 className="text-xl font-serif text-slate-900 mb-2 font-black">{card.title}</h3>
-                    <p className="text-slate-500 leading-relaxed font-medium text-[13px]">{card.desc}</p>
+                    <h3 className="text-lg font-serif text-slate-900 mb-1.5 font-black">{card.title}</h3>
+                    <p className="text-slate-500 leading-relaxed font-medium text-xs">{card.desc}</p>
                   </div>
                   <div className="relative z-10 mt-6 flex items-center gap-2 text-slate-900 text-[9px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 translate-x-4 group-hover:translate-x-0 transition-all duration-500">
                     Truy cập ngay <ArrowRight size={12} className="text-blue-500" />

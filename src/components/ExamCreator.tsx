@@ -548,7 +548,7 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
   };
 
   return (
-    <div className="space-y-10 pb-12 animate-in fade-in duration-700">
+    <div className="space-y-5 pb-8 animate-in fade-in duration-500">
       {/* Preview Modal */}
       {showPreview && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8 bg-slate-900/60 backdrop-blur-sm">
@@ -900,40 +900,40 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
         </div>
       )}
 
-      <div className="flex justify-between items-center bg-white p-8 rounded-[32px] border border-[#E5E0D5] shadow-sm sticky top-0 z-10">
+      <div className="flex justify-between items-center bg-white p-4 md:p-5 rounded-2xl border border-[#E5E0D5] shadow-sm sticky top-0 z-10">
         <div>
-          <h2 className="text-3xl font-serif text-[#2A2D24]">Thiết kế đề thi mới</h2>
-          <p className="text-[#6B6B5E] mt-1">Sáng tạo nội dung bài kiểm tra chuyên nghiệp</p>
+          <h2 className="text-2xl font-serif text-[#2A2D24]">Thiết kế đề thi mới</h2>
+          <p className="text-[#6B6B5E] text-xs mt-0.5">Sáng tạo nội dung bài kiểm tra chuyên nghiệp</p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           {currentYear && (
-            <div className="hidden md:flex flex-col items-end px-4 border-r border-slate-100 mr-2">
+            <div className="hidden md:flex flex-col items-end px-4 border-r border-slate-100 mr-1">
               <span className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Đang thiết kế cho</span>
               <span className="text-[10px] font-bold text-blue-600">{currentYear.name}</span>
             </div>
           )}
           <button
             onClick={() => setShowPreview(true)}
-            className="flex items-center gap-3 bg-white border-2 border-slate-100 text-slate-600 px-8 py-3 rounded-2xl hover:border-blue-500 hover:text-blue-500 transition-all font-bold"
+            className="flex items-center gap-2 bg-white border-2 border-slate-100 text-slate-600 px-5 py-2.5 rounded-xl hover:border-blue-500 hover:text-blue-500 transition-all font-bold text-sm"
           >
-            <Eye size={20} />
+            <Eye size={18} />
             Xem trước
           </button>
           <button
             onClick={handleSaveExam}
             disabled={loading}
-            className="flex items-center gap-3 bg-[#5A634D] text-white px-8 py-3 rounded-2xl hover:bg-[#484F3D] transition-all disabled:opacity-50 font-bold shadow-lg shadow-[#5A634D]/20"
+            className="flex items-center gap-2 bg-[#5A634D] text-white px-5 py-2.5 rounded-xl hover:bg-[#484F3D] transition-all disabled:opacity-50 font-bold text-sm shadow-lg shadow-[#5A634D]/20"
           >
-            <Save size={20} />
+            <Save size={18} />
             {loading ? "Đang lưu..." : "Lưu đề thi ngay"}
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Basic Info */}
-        <div className="lg:col-span-1 space-y-8">
-          <div className="bg-white p-8 rounded-[32px] border border-[#E5E0D5] shadow-sm space-y-6">
+        <div className="lg:col-span-1 space-y-4">
+          <div className="bg-white p-5 rounded-2xl border border-[#E5E0D5] shadow-sm space-y-4">
             <h3 className="font-serif text-xl text-[#2A2D24] flex items-center gap-3 border-b border-[#F7F4EF] pb-4">
               <AlertCircle size={22} className="text-[#5A634D]" />
               Thiết lập chung
@@ -985,9 +985,9 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
         </div>
 
         {/* Questions List */}
-        <div className="lg:col-span-2 space-y-8">
+        <div className="lg:col-span-2 space-y-5">
           {questions.length === 0 ? (
-            <div className="bg-white border-2 border-dashed border-[#E5E0D5] rounded-[32px] p-20 text-center flex flex-col items-center gap-6">
+            <div className="bg-white border-2 border-dashed border-[#E5E0D5] rounded-2xl p-10 text-center flex flex-col items-center gap-4">
               <div className="p-6 bg-[#F7F4EF] rounded-full text-[#9A9A8C]">
                 <FilePlus size={48} />
               </div>

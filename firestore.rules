@@ -23,10 +23,14 @@ service cloud.firestore {
              data.role == 'teacher';
     }
 
+    function isValidNumericCode(code) {
+      return code is string && code.size() > 0 && code.size() <= 20 && code.matches('^[0-9]+$');
+    }
+
     function isValidClass(data) {
       return data.keys().hasAll(['name', 'code', 'teacherId', 'students', 'createdAt']) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
-             data.code is string && data.code.size() <= 20 &&
+             data.code is string && data.code.size() > 0 && data.code.size() <= 20 &&
              data.teacherId == request.auth.uid &&
              (data.keys().hasAny(['academicYearId']) ? data.academicYearId is string : true) &&
              data.students is list && data.students.size() <= 200 &&
@@ -76,9 +80,10 @@ service cloud.firestore {
 
     match /classes/{classId} {
       allow read: if true; // Public for students with code
-      allow create: if isTeacher() && isValidClass(incoming());
+      allow create: if isTeacher() && isValidClass(incoming()) && isValidNumericCode(incoming().code);
       allow update: if isTeacher() && existing().teacherId == request.auth.uid && isValidClass(incoming()) &&
-                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'students']);
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'students', 'code']) &&
+                      (!incoming().diff(existing()).affectedKeys().hasAny(['code']) || isValidNumericCode(incoming().code));
       allow delete: if isTeacher() && existing().teacherId == request.auth.uid;
     }
 

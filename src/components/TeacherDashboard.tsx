@@ -51,7 +51,7 @@ export default function TeacherDashboard() {
           </div>
           <div className="flex flex-col">
             <span className="font-serif italic text-2xl font-black tracking-tight text-white leading-tight">
-              QUẢN TRỊ
+              QUẢN LÝ ĐIỂM THI
             </span>
             <span className="text-[8px] font-black uppercase tracking-[0.2em] text-sky-100/60">Teacher Portal</span>
             {currentYear && (

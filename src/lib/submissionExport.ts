@@ -1,0 +1,949 @@
+import { format } from "date-fns";
+import {
+  AlignmentType,
+  BorderStyle,
+  HeadingLevel,
+  HeightRule,
+  Paragraph,
+  Table,
+  TableCell,
+  TableLayoutType,
+  TableRow,
+  TextRun,
+  VerticalAlign,
+  WidthType,
+} from "docx";
+import { Class, Exam, Question, Submission } from "../types";
+
+export type QuestionEval = {
+  isCorrect: boolean | null;
+  isUnanswered: boolean;
+};
+
+export function evaluateQuestion(
+  q: Question,
+  answer: any,
+  manualGrade?: number
+): QuestionEval {
+  const isEssayOrPractice = q.type === "essay" || q.type === "practice";
+
+  if (isEssayOrPractice) {
+    const isUnanswered =
+      q.type === "essay" &&
+      (answer === undefined || answer === null || String(answer).trim() === "");
+    if (manualGrade !== undefined) {
+      return { isCorrect: manualGrade >= q.points, isUnanswered };
+    }
+    return { isCorrect: null, isUnanswered };
+  }
+
+  if (q.type === "single_choice") {
+    const isUnanswered = answer === undefined || answer === null || answer === "";
+    const isCorrect =
+      !isUnanswered &&
+      q.correctAnswer !== undefined &&
+      q.correctAnswer !== null &&
+      Number(answer) === Number(q.correctAnswer);
+    return { isCorrect, isUnanswered };
+  }
+
+  if (q.type === "multiple_choice") {
+    const stuArr = Array.isArray(answer)
+      ? Array.from(new Set(answer.map(Number))).sort((a, b) => a - b)
+      : [];
+    const corArr = Array.isArray(q.correctAnswer)
+      ? Array.from(new Set(q.correctAnswer.map(Number))).sort((a, b) => a - b)
+      : [];
+    const isUnanswered = stuArr.length === 0;
+    const isCorrect =
+      !isUnanswered &&
+      stuArr.length === corArr.length &&
+      stuArr.every((v, i) => v === corArr[i]);
+    return { isCorrect, isUnanswered };
+  }
+
+  if (q.type === "matching") {
+    const opts = q.options || [];
+    const total = opts.length;
+    const answeredCount = opts.filter(
+      (opt) => answer?.[opt] && String(answer[opt]).trim() !== ""
+    ).length;
+    const isUnanswered = answeredCount === 0;
+    const allCorrect =
+      total > 0 &&
+      answeredCount === total &&
+      opts.every((opt, idx) => answer?.[opt] === q.matchingOptions?.[idx]);
+    return { isCorrect: allCorrect, isUnanswered };
+  }
+
+  if (q.type === "reorder") {
+    const isUnanswered = !Array.isArray(answer) || answer.length === 0;
+    const isCorrect =
+      !isUnanswered && JSON.stringify(answer) === JSON.stringify(q.options);
+    return { isCorrect, isUnanswered };
+  }
+
+  if (q.type === "drag_and_drop") {
+    const keys = Object.keys(q.correctAnswer || {});
+    const isUnanswered =
+      !answer ||
+      typeof answer !== "object" ||
+      keys.every((k) => !String(answer[k] ?? "").trim());
+    const allCorrect =
+      keys.length > 0 &&
+      keys.every(
+        (k) =>
+          String(answer?.[k] ?? "").trim().toLowerCase() ===
+          String(q.correctAnswer[k] ?? "").trim().toLowerCase()
+      );
+    return { isCorrect: allCorrect, isUnanswered };
+  }
+
+  return {
+    isCorrect: false,
+    isUnanswered: answer === undefined || answer === null || answer === "",
+  };
+}
+
+export function getOptionCorrectState(q: Question, optIdx: number): boolean {
+  if (q.type === "single_choice") {
+    return (
+      q.correctAnswer !== undefined &&
+      q.correctAnswer !== null &&
+      Number(q.correctAnswer) === optIdx
+    );
+  }
+  if (q.type === "multiple_choice") {
+    return (
+      Array.isArray(q.correctAnswer) &&
+      q.correctAnswer.map(Number).includes(optIdx)
+    );
+  }
+  return false;
+}
+
+export function getSubmissionStats(exam: Exam, sub: Submission) {
+  let correct = 0;
+  let wrong = 0;
+  let essayOrPractice = 0;
+
+  exam.questions.forEach((q) => {
+    const answer = sub.answers[q.id];
+    const manualGrade = sub.manualGrades?.[q.id];
+    const ev = evaluateQuestion(q, answer, manualGrade);
+    if (q.type === "essay" || q.type === "practice") {
+      essayOrPractice += 1;
+    } else if (ev.isCorrect) {
+      correct += 1;
+    } else {
+      wrong += 1;
+    }
+  });
+
+  return { correct, wrong, essayOrPractice };
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeDate(val: any): Date {
+  if (val instanceof Date) return val;
+  if (val && typeof val.toDate === "function") return val.toDate();
+  return new Date();
+}
+
+function checkCircleSvg(size = 18): string {
+  return `<span style="display: inline-block; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #10b981; text-align: center; line-height: ${size}px; vertical-align: -2px;"><svg width="${Math.round(size * 0.62)}" height="${Math.round(size * 0.62)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-top: -2px;"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
+}
+
+function crossCircleSvg(size = 18): string {
+  return `<span style="display: inline-block; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #f43f5e; text-align: center; line-height: ${size}px; vertical-align: -2px;"><svg width="${Math.round(size * 0.58)}" height="${Math.round(size * 0.58)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-top: -2px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;
+}
+
+export interface SubmissionExportParams {
+  exam: Exam;
+  submission: Submission;
+  classes: Class[];
+  pdfFontSizeBase: number;
+  pdfFontSizeFeedback: number;
+  schoolName?: string;
+}
+
+function renderPdfQuestionBody(
+  q: Question,
+  answer: any,
+  manualGrade: number | undefined,
+  isUnanswered: boolean,
+  baseSize: number
+): string {
+  const optSize = Math.max(9.5, baseSize - 1);
+  const smallSize = Math.max(8.5, baseSize - 2.5);
+
+  if ((q.type === "single_choice" || q.type === "multiple_choice") && q.options) {
+    const unansweredBanner = isUnanswered
+      ? `<div style="margin-bottom: 4px; color: #be123c; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(14)} <span style="vertical-align: middle; margin-left: 3px;">Học sinh chưa chọn đáp án cho câu hỏi này</span></div>`
+      : "";
+
+    const rows = q.options
+      .map((opt, optIdx) => {
+        const isSelected = Array.isArray(answer)
+          ? answer.map(Number).includes(optIdx)
+          : answer !== undefined &&
+            answer !== null &&
+            answer !== "" &&
+            Number(answer) === optIdx;
+        const isOptionCorrect = getOptionCorrectState(q, optIdx);
+
+        const isSelectedCorrect = isSelected && isOptionCorrect;
+        const isSelectedWrong = isSelected && !isOptionCorrect;
+        const isMissedCorrect = !isSelected && isOptionCorrect;
+
+        let textColor = "#000000";
+        let letterColor = "#000000";
+        const fontWeight = "normal";
+        let inlineMarker = "";
+
+        if (isSelectedCorrect) {
+          textColor = "#065f46";
+          letterColor = "#047857";
+          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span>`;
+        } else if (isSelectedWrong) {
+          textColor = "#be123c";
+          letterColor = "#be123c";
+          inlineMarker = ` <span style="margin-left: 4px;">${crossCircleSvg(14)}</span>`;
+        } else if (isMissedCorrect) {
+          textColor = "#065f46";
+          letterColor = "#047857";
+          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span> <span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đáp án đúng)</span>`;
+        }
+
+        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
+      })
+      .join("");
+
+    return `<div style="padding-left: 16px;">${unansweredBanner}${rows}</div>`;
+  }
+
+  if (q.type === "matching" && q.options) {
+    const rows = q.options
+      .map((opt, i) => {
+        const stuVal = answer?.[opt] || "";
+        const corVal = q.matchingOptions?.[i] || "";
+        const rowOk = stuVal !== "" && stuVal === corVal;
+
+        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; word-break: break-word;">
+          <span style="font-weight: bold; color: #000000;">${i + 1}. ${escapeHtml(opt)}</span>
+          <span style="color: #000000; margin: 0 4px;">→</span>
+          <span style="font-weight: bold; color: ${rowOk ? "#047857" : "#be123c"};">${escapeHtml(stuVal || "Chưa nối")}</span>
+          <span style="margin-left: 4px;">${rowOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
+          ${!rowOk && corVal ? `<span style="margin-left: 5px; color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    return `<div style="padding-left: 16px;">${rows}</div>`;
+  }
+
+  if (q.type === "reorder" && q.options) {
+    if (!Array.isArray(answer) || answer.length === 0) {
+      const correctRows = q.options
+        .map(
+          (corItem, i) =>
+            `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
+        )
+        .join("");
+
+      return `
+        <div style="padding-left: 16px;">
+          <div style="margin-bottom: 2px; color: #be123c; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="margin-left: 3px;">Học sinh chưa sắp xếp thứ tự</span></div>
+          <div style="font-size: ${smallSize}pt; font-weight: bold; color: #047857; text-transform: uppercase; margin-top: 1px;">Thứ tự đúng:</div>
+          ${correctRows}
+        </div>
+      `;
+    }
+
+    const rows = answer
+      .map((stuItem: string, i: number) => {
+        const corItem = q.options?.[i] || "";
+        const posOk = stuItem === corItem;
+
+        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; word-break: break-word;">
+          <span style="font-weight: bold; color: #000000;">${i + 1}. </span>
+          <span style="font-weight: bold; color: ${posOk ? "#065f46" : "#be123c"};">${escapeHtml(stuItem)}</span>
+          <span style="margin-left: 4px;">${posOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
+          ${!posOk && corItem ? `<span style="margin-left: 5px; color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corItem)} ${checkCircleSvg(12)})</span>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    return `<div style="padding-left: 16px;">${rows}</div>`;
+  }
+
+  if (q.type === "drag_and_drop") {
+    const parts = q.text.split(/\[blank\]/);
+    const filledHtml = parts
+      .map((part, i) => {
+        if (i >= parts.length - 1) return escapeHtml(part);
+        const stuVal = answer?.[i] || "";
+        const corVal = q.correctAnswer?.[i] || "";
+        const blankOk =
+          stuVal !== "" &&
+          String(stuVal).trim().toLowerCase() ===
+            String(corVal).trim().toLowerCase();
+
+        const stuSpan = `<span style="color: ${blankOk ? "#047857" : "#be123c"}; font-weight: bold; text-decoration: underline;">${escapeHtml(stuVal || "Bỏ trống")}</span> <span style="margin: 0 2px;">${blankOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>`;
+        const corSpan =
+          !blankOk && corVal
+            ? `<span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>`
+            : "";
+        return `${escapeHtml(part)} ${stuSpan} ${corSpan} `;
+      })
+      .join("");
+
+    const bankHtml =
+      q.options && q.options.length > 0
+        ? `<div style="margin-top: 4px; font-size: ${smallSize}pt; color: #475569;"><strong>Các nhãn đáp án đã cho:</strong> ${q.options.map((opt) => escapeHtml(opt)).join(", ")}</div>`
+        : "";
+
+    return `
+      <div style="padding-left: 16px;">
+        <div style="font-size: ${optSize}pt; line-height: 1.7; color: #0f172a;">${filledHtml}</div>
+        ${bankHtml}
+      </div>
+    `;
+  }
+
+  if (q.type === "essay") {
+    const stuHtml =
+      answer && String(answer).trim() !== ""
+        ? `<span style="color: #0f172a;">${escapeHtml(answer)}</span>`
+        : `<span style="color: #be123c; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="vertical-align: middle; margin-left: 2px;">Học sinh chưa nhập câu trả lời.</span></span>`;
+
+    const refHtml =
+      q.correctAnswer && String(q.correctAnswer).trim() !== ""
+        ? `<div style="margin-top: 3px; font-size: ${optSize}pt; line-height: 1.45; color: #065f46; white-space: pre-wrap; word-break: break-word;">${checkCircleSvg(13)} <strong style="color: #047857; vertical-align: middle; margin-left: 3px;">Đáp án gợi ý / Chuẩn chấm:</strong> <span style="vertical-align: middle;">${escapeHtml(q.correctAnswer)}</span></div>`
+        : "";
+
+    return `
+      <div style="padding-left: 16px;">
+        <div style="font-size: ${optSize}pt; line-height: 1.5; white-space: pre-wrap; word-break: break-word;"><strong style="color: #334155;">Bài làm của học sinh:</strong> ${stuHtml}</div>
+        ${refHtml}
+      </div>
+    `;
+  }
+
+  // practice
+  return `
+    <div style="padding-left: 16px; font-size: ${optSize}pt; color: #334155; font-style: italic;">
+      Học sinh thực hành trực tiếp trên máy tính <span style="font-style: normal; font-weight: bold; color: #1d4ed8;">(${manualGrade !== undefined ? `Điểm chấm: ${manualGrade}/${q.points}đ` : "Chưa có điểm chấm thực hành"})</span>
+    </div>
+  `;
+}
+
+function renderPdfQuestionCard(
+  q: Question,
+  idx: number,
+  _totalQuestions: number,
+  sub: Submission,
+  baseSize: number
+): string {
+  const answer = sub.answers[q.id];
+  const manualGrade = sub.manualGrades?.[q.id];
+  const isEssayOrPractice = q.type === "essay" || q.type === "practice";
+  const { isUnanswered } = evaluateQuestion(q, answer, manualGrade);
+  const smallSize = Math.max(8.5, baseSize - 2.5);
+  const titleSize = Math.max(10, baseSize - 0.5);
+
+  const typeLabel =
+    q.type === "essay"
+      ? ` <span style="color: #b45309; font-size: ${smallSize}pt; font-weight: bold;">[Tự luận]</span>`
+      : q.type === "practice"
+        ? ` <span style="color: #1d4ed8; font-size: ${smallSize}pt; font-weight: bold;">[Thực hành]</span>`
+        : q.type === "multiple_choice"
+          ? ` <span style="color: #4338ca; font-size: ${smallSize}pt; font-weight: bold;">[Chọn nhiều]</span>`
+          : "";
+
+  const statusLabel = isEssayOrPractice
+    ? ` <span style="color: ${manualGrade !== undefined ? "#1d4ed8" : "#64748b"}; font-size: ${smallSize}pt; font-weight: bold;">— ${manualGrade !== undefined ? `Đã chấm: ${manualGrade}/${q.points}đ` : "Chưa chấm"}</span>`
+    : "";
+
+  const headerText = q.type === "drag_and_drop" ? "Điền từ vào chỗ trống" : escapeHtml(q.text);
+
+  return `
+    <div style="margin-bottom: 6px; page-break-inside: avoid; break-inside: avoid;">
+      <div style="font-size: ${titleSize}pt; font-weight: bold; color: #000000; line-height: 1.3; white-space: pre-wrap; word-break: break-word; margin-bottom: 1px;"><span style="color: #2563eb;">Câu ${idx + 1}:</span> ${headerText} <span style="color: #475569; font-size: ${smallSize}pt; font-weight: bold; white-space: nowrap;">(${q.points} điểm)</span>${typeLabel}${statusLabel}</div>
+      ${renderPdfQuestionBody(q, answer, manualGrade, isUnanswered, baseSize)}
+    </div>
+  `;
+}
+
+export function buildSubmissionPDFHtml({
+  exam,
+  submission,
+  classes,
+  pdfFontSizeBase,
+  pdfFontSizeFeedback,
+  schoolName: schoolNameOverride,
+}: SubmissionExportParams): string {
+  const studentName = submission.studentName;
+  const schoolName = (schoolNameOverride && schoolNameOverride.trim()) || submission.schoolName || "...";
+  const className = classes.find((c) => c.id === submission.classId)?.name || "...";
+  const examTitle = exam.title;
+  const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
+  const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
+
+  const mcqQuestions = exam.questions.filter(
+    (q) =>
+      q.section === "MCQ" ||
+      (!q.section && (q.type === "single_choice" || q.type === "multiple_choice"))
+  );
+  const essayQuestions = exam.questions.filter(
+    (q) =>
+      q.section === "ESSAY" ||
+      (!q.section && q.type !== "single_choice" && q.type !== "multiple_choice")
+  );
+  const smallSize = Math.max(8, pdfFontSizeBase - 4);
+
+  let questionsHtml = "";
+  if (mcqQuestions.length > 0 && essayQuestions.length > 0) {
+    questionsHtml += `<p style="margin: 8px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2px;">I. TRẮC NGHIỆM</p>`;
+    questionsHtml += mcqQuestions
+      .map((q) => {
+        const idx = exam.questions.findIndex((item) => item.id === q.id);
+        return renderPdfQuestionCard(q, idx, exam.questions.length, submission, pdfFontSizeBase);
+      })
+      .join("");
+
+    questionsHtml += `<p style="margin: 10px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2px;">II. TỰ LUẬN & THỰC HÀNH</p>`;
+    questionsHtml += essayQuestions
+      .map((q) => {
+        const idx = exam.questions.findIndex((item) => item.id === q.id);
+        return renderPdfQuestionCard(q, idx, exam.questions.length, submission, pdfFontSizeBase);
+      })
+      .join("");
+  } else {
+    questionsHtml += exam.questions
+      .map((q, idx) =>
+        renderPdfQuestionCard(q, idx, exam.questions.length, submission, pdfFontSizeBase)
+      )
+      .join("");
+  }
+
+  return `
+    <div style="padding: 0; font-family: 'Times New Roman', serif; color: #000; line-height: 1.3;">
+      <table style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 6px;">
+        <colgroup>
+          <col style="width: 45%;" />
+          <col style="width: 55%;" />
+        </colgroup>
+        <tr>
+          <td style="vertical-align: top; padding: 2px 6px;">
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Trường: ${escapeHtml(schoolName)}</p>
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${escapeHtml(className)}</p>
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Họ và tên: <strong>${escapeHtml(studentName)}</strong></p>
+          </td>
+          <td style="vertical-align: top; padding: 2px 6px;">
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Đề: ${escapeHtml(examTitle)}</p>
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Môn: ${escapeHtml(exam.subject)}</p>
+            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Khối: ${escapeHtml(exam.grade)} &nbsp;&nbsp;&nbsp;&nbsp; Ngày kiểm tra: ${submittedAtDateOnly}</p>
+          </td>
+        </tr>
+      </table>
+
+      <div style="width: 100%; border: 1.5px solid #000; box-sizing: border-box; margin-bottom: 8px;">
+        <div style="display: flex; width: 100%; border-bottom: 1.5px solid #000; box-sizing: border-box;">
+          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px 12px 6px; font-weight: bold; font-size: ${pdfFontSizeBase}pt; line-height: 1.15;">Điểm</div>
+          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px 12px 6px; font-weight: bold; font-size: ${pdfFontSizeBase}pt; line-height: 1.15;">Nhận xét của giáo viên</div>
+        </div>
+        <div style="display: flex; width: 100%; min-height: 60px; box-sizing: border-box;">
+          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px 20px 6px; font-size: 26pt; font-weight: bold; line-height: 1;">${Math.round(submission.score) || (submission.score === 0 ? "0" : "&nbsp;")}</div>
+          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 6px 10px 12px 10px; font-size: ${pdfFontSizeFeedback}pt; line-height: 1.3; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
+        </div>
+      </div>
+
+      <div style="margin: 4px 0 8px 0; font-size: ${smallSize}pt; color: #000000;">
+        <span style="color: #047857; font-weight: bold; margin-right: 12px;">${checkCircleSvg(12)} <span style="margin-left: 2px;">Đúng: ${correct}</span></span>
+        <span style="color: #be123c; font-weight: bold; margin-right: 12px;">${crossCircleSvg(12)} <span style="margin-left: 2px;">Sai: ${wrong}</span></span>
+        ${essayOrPractice > 0 ? `<span style="color: #b45309; font-weight: bold;">Tự luận/Thực hành: ${essayOrPractice}</span>` : ""}
+      </div>
+
+      <div style="margin-top: 2px;">
+        ${questionsHtml}
+      </div>
+    </div>
+  `;
+}
+
+export function buildSubmissionDocxChildren(
+  exam: Exam,
+  submission: Submission,
+  classes: Class[],
+  addPageBreakAfter = false,
+  schoolNameOverride?: string
+): (Paragraph | Table)[] {
+  const studentName = submission.studentName;
+  const schoolName = (schoolNameOverride && schoolNameOverride.trim()) || submission.schoolName || "N/A";
+  const className = classes.find((c) => c.id === submission.classId)?.name || "N/A";
+  const examTitle = exam.title;
+  const score = Math.round(submission.score);
+  const submittedAt = format(safeDate(submission.submittedAt), "dd/MM/yyyy HH:mm");
+  const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
+
+  const children: (Paragraph | Table)[] = [
+    new Paragraph({
+      text: "CHI TIẾT BÀI LÀM CỦA HỌC SINH",
+      heading: HeadingLevel.HEADING_1,
+      alignment: AlignmentType.CENTER,
+    }),
+    new Paragraph({ text: "" }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.NONE },
+        bottom: { style: BorderStyle.NONE },
+        left: { style: BorderStyle.NONE },
+        right: { style: BorderStyle.NONE },
+        insideHorizontal: { style: BorderStyle.NONE },
+        insideVertical: { style: BorderStyle.NONE },
+      },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 45, type: WidthType.PERCENTAGE },
+              children: [
+                new Paragraph({ children: [new TextRun({ text: `Trường: ${schoolName}`, bold: true })] }),
+                new Paragraph({ children: [new TextRun({ text: `Học sinh: ${studentName}`, bold: true })] }),
+                new Paragraph({ children: [new TextRun({ text: `Lớp: ${className}`, bold: true })] }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 55, type: WidthType.PERCENTAGE },
+              children: [
+                new Paragraph({ children: [new TextRun({ text: `Đề thi: ${examTitle}`, bold: true })] }),
+                new Paragraph({ children: [new TextRun({ text: `Môn: ${exam.subject}`, bold: true })] }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: `Khối: ${exam.grade}`, bold: true }),
+                    new TextRun({ text: `    Ngày nộp: ${submittedAt}`, bold: true }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({ text: "" }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      layout: TableLayoutType.FIXED,
+      columnWidths: [2808, 6552],
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 30, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              children: [
+                new Paragraph({
+                  spacing: { before: 60, after: 60 },
+                  children: [new TextRun({ text: "Điểm", bold: true })],
+                  alignment: AlignmentType.CENTER,
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 70, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              children: [
+                new Paragraph({
+                  spacing: { before: 60, after: 60 },
+                  children: [new TextRun({ text: "Nhận xét của giáo viên", bold: true })],
+                  alignment: AlignmentType.CENTER,
+                }),
+              ],
+            }),
+          ],
+        }),
+        new TableRow({
+          height: { value: 860, rule: HeightRule.ATLEAST },
+          children: [
+            new TableCell({
+              width: { size: 30, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              children: [
+                new Paragraph({
+                  spacing: { before: 0, after: 0 },
+                  children: [new TextRun({ text: score.toString(), bold: true, size: 52 })],
+                  alignment: AlignmentType.CENTER,
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 70, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              children: [
+                new Paragraph({
+                  spacing: { before: 40, after: 40 },
+                  text: submission.feedback || "",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { before: 80, after: 40 },
+      children: [
+        new TextRun({ text: `✓ Đúng: ${correct}`, bold: true, color: "047857" }),
+        new TextRun({ text: "     |     " }),
+        new TextRun({ text: `✗ Sai: ${wrong}`, bold: true, color: "BE123C" }),
+        ...(essayOrPractice > 0
+          ? [
+              new TextRun({ text: "     |     " }),
+              new TextRun({
+                text: `Tự luận/Thực hành: ${essayOrPractice}`,
+                bold: true,
+                color: "B45309",
+              }),
+            ]
+          : []),
+      ],
+    }),
+  ];
+
+  exam.questions.forEach((q, idx) => {
+    const answer = submission.answers[q.id];
+    const manualGrade = submission.manualGrades?.[q.id];
+    const isEssayOrPractice = q.type === "essay" || q.type === "practice";
+    const { isUnanswered } = evaluateQuestion(q, answer, manualGrade);
+
+    const statusText = isEssayOrPractice
+      ? manualGrade !== undefined
+        ? ` — Đã chấm: ${manualGrade}/${q.points}đ`
+        : " — Chưa chấm"
+      : "";
+    const statusColor = manualGrade !== undefined ? "1D4ED8" : "64748B";
+    const typeText =
+      q.type === "essay"
+        ? " [Tự luận]"
+        : q.type === "practice"
+          ? " [Thực hành]"
+          : q.type === "multiple_choice"
+            ? " [Chọn nhiều]"
+            : "";
+    const typeColor =
+      q.type === "essay" ? "B45309" : q.type === "practice" ? "1D4ED8" : "4338CA";
+
+    const questionRuns: TextRun[] = [
+      new TextRun({ text: `Câu ${idx + 1}: `, bold: true, color: "1D4ED8" }),
+      new TextRun({
+        text: q.type === "drag_and_drop" ? "Điền từ vào chỗ trống" : q.text,
+        bold: true,
+        color: "0F172A",
+      }),
+      new TextRun({
+        text: ` (${q.points} điểm)`,
+        bold: true,
+        color: "64748B",
+      }),
+    ];
+    if (typeText) {
+      questionRuns.push(new TextRun({ text: typeText, bold: true, color: typeColor }));
+    }
+    if (statusText) {
+      questionRuns.push(new TextRun({ text: statusText, bold: true, color: statusColor }));
+    }
+
+    children.push(
+      new Paragraph({
+        spacing: { before: 70, after: 15 },
+        children: questionRuns,
+      })
+    );
+
+    const indent = { left: 320 };
+
+    if ((q.type === "single_choice" || q.type === "multiple_choice") && q.options) {
+      if (isUnanswered) {
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 30 },
+            children: [
+              new TextRun({
+                text: "✗ Học sinh chưa chọn đáp án cho câu hỏi này",
+                bold: true,
+                italics: true,
+                color: "BE123C",
+              }),
+            ],
+          })
+        );
+      }
+
+      q.options.forEach((opt, optIdx) => {
+        const isSelected = Array.isArray(answer)
+          ? answer.map(Number).includes(optIdx)
+          : answer !== undefined &&
+            answer !== null &&
+            answer !== "" &&
+            Number(answer) === optIdx;
+        const isOptionCorrect = getOptionCorrectState(q, optIdx);
+
+        const isSelectedCorrect = isSelected && isOptionCorrect;
+        const isSelectedWrong = isSelected && !isOptionCorrect;
+        const isMissedCorrect = !isSelected && isOptionCorrect;
+
+        const optionRuns: TextRun[] = [
+          new TextRun({
+            text: `${String.fromCharCode(65 + optIdx)}. `,
+            bold: true,
+            color: isSelectedWrong ? "BE123C" : isOptionCorrect ? "047857" : "000000",
+          }),
+          new TextRun({
+            text: opt,
+            bold: false,
+            color: isSelectedWrong ? "BE123C" : isOptionCorrect ? "065F46" : "000000",
+          }),
+        ];
+
+        if (isSelectedCorrect) {
+          optionRuns.push(new TextRun({ text: "  ✓", bold: true, color: "047857" }));
+        } else if (isSelectedWrong) {
+          optionRuns.push(new TextRun({ text: "  ✗", bold: true, color: "BE123C" }));
+        } else if (isMissedCorrect) {
+          optionRuns.push(
+            new TextRun({ text: "  ✓ ", bold: true, color: "047857" }),
+            new TextRun({ text: "(Đáp án đúng)", bold: true, italics: true, color: "047857" })
+          );
+        }
+
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 12 },
+            children: optionRuns,
+          })
+        );
+      });
+    } else if (q.type === "matching" && q.options) {
+      q.options.forEach((opt, i) => {
+        const stuVal = answer?.[opt] || "";
+        const corVal = q.matchingOptions?.[i] || "";
+        const rowOk = stuVal !== "" && stuVal === corVal;
+
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 30 },
+            children: [
+              new TextRun({ text: `${i + 1}. ${opt} → `, bold: true, color: "1E293B" }),
+              new TextRun({
+                text: `${stuVal || "Chưa nối"} ${rowOk ? "✓" : "✗"}`,
+                bold: true,
+                color: rowOk ? "047857" : "BE123C",
+              }),
+              ...(!rowOk && corVal
+                ? [
+                    new TextRun({
+                      text: `  (Đúng: ${corVal} ✓)`,
+                      bold: true,
+                      italics: true,
+                      color: "047857",
+                    }),
+                  ]
+                : []),
+            ],
+          })
+        );
+      });
+    } else if (q.type === "reorder" && q.options) {
+      if (!Array.isArray(answer) || answer.length === 0) {
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 30 },
+            children: [
+              new TextRun({
+                text: "✗ Học sinh chưa sắp xếp thứ tự",
+                bold: true,
+                italics: true,
+                color: "BE123C",
+              }),
+            ],
+          }),
+          new Paragraph({
+            indent,
+            spacing: { after: 20 },
+            children: [
+              new TextRun({ text: "THỨ TỰ ĐÚNG:", bold: true, color: "047857" }),
+            ],
+          })
+        );
+        q.options.forEach((corItem, i) => {
+          children.push(
+            new Paragraph({
+              indent,
+              spacing: { after: 30 },
+              children: [
+                new TextRun({
+                  text: `${i + 1}. ${corItem}  ✓`,
+                  bold: true,
+                  color: "065F46",
+                }),
+              ],
+            })
+          );
+        });
+      } else {
+        answer.forEach((stuItem: string, i: number) => {
+          const corItem = q.options?.[i] || "";
+          const posOk = stuItem === corItem;
+          children.push(
+            new Paragraph({
+              indent,
+              spacing: { after: 30 },
+              children: [
+                new TextRun({ text: `${i + 1}. `, bold: true, color: "334155" }),
+                new TextRun({
+                  text: `${stuItem} ${posOk ? "✓" : "✗"}`,
+                  bold: true,
+                  color: posOk ? "065F46" : "BE123C",
+                }),
+                ...(!posOk && corItem
+                  ? [
+                      new TextRun({
+                        text: `  (Đúng: ${corItem} ✓)`,
+                        bold: true,
+                        italics: true,
+                        color: "047857",
+                      }),
+                    ]
+                  : []),
+              ],
+            })
+          );
+        });
+      }
+    } else if (q.type === "drag_and_drop") {
+      const parts = q.text.split(/\[blank\]/);
+      const runs: TextRun[] = [];
+      parts.forEach((part, i) => {
+        if (part) runs.push(new TextRun({ text: part }));
+        if (i < parts.length - 1) {
+          const stuVal = answer?.[i] || "";
+          const corVal = q.correctAnswer?.[i] || "";
+          const blankOk =
+            stuVal !== "" &&
+            String(stuVal).trim().toLowerCase() ===
+              String(corVal).trim().toLowerCase();
+          runs.push(
+            new TextRun({
+              text: ` ${stuVal || "Bỏ trống"} ${blankOk ? "✓" : "✗"} `,
+              bold: true,
+              color: blankOk ? "047857" : "BE123C",
+            })
+          );
+          if (!blankOk && corVal) {
+            runs.push(
+              new TextRun({
+                text: `(Đúng: ${corVal} ✓) `,
+                bold: true,
+                italics: true,
+                color: "047857",
+              })
+            );
+          }
+        }
+      });
+      children.push(
+        new Paragraph({
+          indent,
+          spacing: { after: 30 },
+          children: runs,
+        })
+      );
+      if (q.options && q.options.length > 0) {
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 30 },
+            children: [
+              new TextRun({ text: "Các nhãn đáp án đã cho: ", bold: true, color: "475569" }),
+              new TextRun({ text: q.options.join(", "), color: "475569" }),
+            ],
+          })
+        );
+      }
+    } else if (q.type === "essay") {
+      children.push(
+        new Paragraph({
+          indent,
+          spacing: { after: 30 },
+          children: [
+            new TextRun({ text: "Bài làm của học sinh: ", bold: true, color: "334155" }),
+            new TextRun({
+              text:
+                answer && String(answer).trim() !== ""
+                  ? String(answer)
+                  : "✗ Học sinh chưa nhập câu trả lời.",
+              italics: !answer || String(answer).trim() === "",
+              bold: !answer || String(answer).trim() === "",
+              color: !answer || String(answer).trim() === "" ? "BE123C" : "0F172A",
+            }),
+          ],
+        })
+      );
+      if (q.correctAnswer && String(q.correctAnswer).trim() !== "") {
+        children.push(
+          new Paragraph({
+            indent,
+            spacing: { after: 30 },
+            children: [
+              new TextRun({ text: "✓ Đáp án gợi ý / Chuẩn chấm: ", bold: true, color: "047857" }),
+              new TextRun({ text: String(q.correctAnswer), color: "065F46" }),
+            ],
+          })
+        );
+      }
+    } else {
+      // practice
+      children.push(
+        new Paragraph({
+          indent,
+          spacing: { after: 30 },
+          children: [
+            new TextRun({
+              text: "Học sinh thực hành trực tiếp trên máy tính ",
+              color: "334155",
+              italics: true,
+            }),
+            new TextRun({
+              text:
+                manualGrade !== undefined
+                  ? `(Điểm chấm: ${manualGrade}/${q.points}đ)`
+                  : "(Chưa có điểm chấm thực hành)",
+              bold: true,
+              color: "1D4ED8",
+            }),
+          ],
+        })
+      );
+    }
+  });
+
+  if (addPageBreakAfter) {
+    children.push(new Paragraph({ text: "", pageBreakBefore: true }));
+  }
+
+  return children;
+}

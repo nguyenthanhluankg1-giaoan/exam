@@ -3,12 +3,12 @@ import { collection, query, where, getDocs, doc, getDoc, deleteDoc, updateDoc, o
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, OperationType, handleFirestoreError } from "../lib/firebase";
 import { Exam, Submission, Class } from "../types";
-import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown } from "lucide-react";
+import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown, Save, RotateCcw, Check } from "lucide-react";
 import { format } from "date-fns";
 import { vi } from "date-fns/locale";
 import { cn } from "../lib/utils";
 import * as XLSX from "xlsx";
-import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, VerticalAlign } from "docx";
+import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, VerticalAlign, PageOrientation } from "docx";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
 // @ts-ignore
@@ -18,6 +18,11 @@ import { Sparkles, MessageSquare } from "lucide-react";
 import { CommentTemplate } from "../types";
 import { motion, AnimatePresence } from "motion/react";
 import { useAcademicYear } from "../lib/AcademicYearContext";
+import SubmissionReviewModal from "./SubmissionReviewModal";
+import {
+  buildSubmissionDocxChildren,
+  buildSubmissionPDFHtml,
+} from "../lib/submissionExport";
 
 export default function SubmissionViewer() {
   const { currentYear } = useAcademicYear();
@@ -35,18 +40,151 @@ export default function SubmissionViewer() {
   const [isSaving, setIsSaving] = useState(false);
   const [commentTemplates, setCommentTemplates] = useState<CommentTemplate[]>([]);
 
-  // PDF Configuration States
-  const [pdfMargin, setPdfMargin] = useState(10);
-  const [pdfFontSizeBase, setPdfFontSizeBase] = useState(14);
-  const [pdfFontSizeFeedback, setPdfFontSizeFeedback] = useState(12);
+  // Export Configuration States (persisted in localStorage)
+  type PaperSizeOption = "a4" | "a5" | "a3" | "letter" | "legal";
+  type OrientationOption = "portrait" | "landscape";
+  const PAPER_SIZES: { value: PaperSizeOption; label: string; shortLabel: string; widthMm: number; heightMm: number }[] = [
+    { value: "a4", label: "A4 (21 × 29.7 cm)", shortLabel: "A4", widthMm: 210, heightMm: 297 },
+    { value: "a5", label: "A5 (14.8 × 21 cm)", shortLabel: "A5", widthMm: 148, heightMm: 210 },
+    { value: "a3", label: "A3 (29.7 × 42 cm)", shortLabel: "A3", widthMm: 297, heightMm: 420 },
+    { value: "letter", label: "Letter (21.6 × 27.9 cm)", shortLabel: "Letter", widthMm: 215.9, heightMm: 279.4 },
+    { value: "legal", label: "Legal (21.6 × 35.6 cm)", shortLabel: "Legal", widthMm: 215.9, heightMm: 355.6 },
+  ];
+  const PDF_CONFIG_KEY = "pdf_export_config_v1";
+  const DEFAULT_PDF_CONFIG = {
+    schoolName: "",
+    paperSize: "a4" as PaperSizeOption,
+    orientation: "portrait" as OrientationOption,
+    marginTop: 10,
+    marginBottom: 10,
+    marginLeft: 10,
+    marginRight: 10,
+    fontSizeBase: 14,
+    fontSizeFeedback: 12,
+  };
+  const loadSavedPdfConfig = () => {
+    try {
+      const raw = localStorage.getItem(PDF_CONFIG_KEY);
+      if (!raw) return DEFAULT_PDF_CONFIG;
+      const parsed = JSON.parse(raw);
+      const clamp = (val: unknown, min: number, max: number, fallback: number) => {
+        const num = Number(val);
+        return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.round(num))) : fallback;
+      };
+      const validSizes: PaperSizeOption[] = ["a4", "a5", "a3", "letter", "legal"];
+      const paperSize: PaperSizeOption = validSizes.includes(parsed.paperSize)
+        ? parsed.paperSize
+        : DEFAULT_PDF_CONFIG.paperSize;
+      const orientation: OrientationOption =
+        parsed.orientation === "landscape" || parsed.orientation === "portrait"
+          ? parsed.orientation
+          : DEFAULT_PDF_CONFIG.orientation;
+      return {
+        schoolName: typeof parsed.schoolName === "string" ? parsed.schoolName : DEFAULT_PDF_CONFIG.schoolName,
+        paperSize,
+        orientation,
+        marginTop: clamp(parsed.marginTop, 0, 50, DEFAULT_PDF_CONFIG.marginTop),
+        marginBottom: clamp(parsed.marginBottom, 0, 50, DEFAULT_PDF_CONFIG.marginBottom),
+        marginLeft: clamp(parsed.marginLeft, 0, 50, DEFAULT_PDF_CONFIG.marginLeft),
+        marginRight: clamp(parsed.marginRight, 0, 50, DEFAULT_PDF_CONFIG.marginRight),
+        fontSizeBase: clamp(parsed.fontSizeBase, 8, 24, DEFAULT_PDF_CONFIG.fontSizeBase),
+        fontSizeFeedback: clamp(parsed.fontSizeFeedback, 8, 20, DEFAULT_PDF_CONFIG.fontSizeFeedback),
+      };
+    } catch {
+      return DEFAULT_PDF_CONFIG;
+    }
+  };
+  const [initialPdfConfig] = useState(loadSavedPdfConfig);
+  const [pdfSchoolName, setPdfSchoolName] = useState<string>(initialPdfConfig.schoolName);
+  const [pdfPaperSize, setPdfPaperSize] = useState<PaperSizeOption>(initialPdfConfig.paperSize);
+  const [pdfOrientation, setPdfOrientation] = useState<OrientationOption>(initialPdfConfig.orientation);
+  const [pdfMarginTop, setPdfMarginTop] = useState(initialPdfConfig.marginTop);
+  const [pdfMarginBottom, setPdfMarginBottom] = useState(initialPdfConfig.marginBottom);
+  const [pdfMarginLeft, setPdfMarginLeft] = useState(initialPdfConfig.marginLeft);
+  const [pdfMarginRight, setPdfMarginRight] = useState(initialPdfConfig.marginRight);
+  const [pdfFontSizeBase, setPdfFontSizeBase] = useState(initialPdfConfig.fontSizeBase);
+  const [pdfFontSizeFeedback, setPdfFontSizeFeedback] = useState(initialPdfConfig.fontSizeFeedback);
+  const [pdfConfigSaved, setPdfConfigSaved] = useState(false);
   const [showPdfSettings, setShowPdfSettings] = useState(false);
+
+  const getDocxPageProperties = () => {
+    const mmToTwip = (mm: number) => Math.round(mm * 56.6929);
+    const sizeInfo = PAPER_SIZES.find((p) => p.value === pdfPaperSize) || PAPER_SIZES[0];
+    return {
+      page: {
+        size: {
+          width: mmToTwip(sizeInfo.widthMm),
+          height: mmToTwip(sizeInfo.heightMm),
+          orientation: pdfOrientation === "landscape" ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+        },
+        margin: {
+          top: mmToTwip(pdfMarginTop),
+          bottom: mmToTwip(pdfMarginBottom),
+          left: mmToTwip(pdfMarginLeft),
+          right: mmToTwip(pdfMarginRight),
+        },
+      },
+    };
+  };
+
+  const savePdfConfig = () => {
+    try {
+      localStorage.setItem(
+        PDF_CONFIG_KEY,
+        JSON.stringify({
+          schoolName: pdfSchoolName.trim(),
+          paperSize: pdfPaperSize,
+          orientation: pdfOrientation,
+          marginTop: pdfMarginTop,
+          marginBottom: pdfMarginBottom,
+          marginLeft: pdfMarginLeft,
+          marginRight: pdfMarginRight,
+          fontSizeBase: pdfFontSizeBase,
+          fontSizeFeedback: pdfFontSizeFeedback,
+        })
+      );
+      setPdfConfigSaved(true);
+      setTimeout(() => setPdfConfigSaved(false), 2500);
+    } catch (e) {
+      console.error("Failed to save PDF config:", e);
+    }
+  };
+
+  const resetPdfConfig = () => {
+    setPdfSchoolName(DEFAULT_PDF_CONFIG.schoolName);
+    setPdfPaperSize(DEFAULT_PDF_CONFIG.paperSize);
+    setPdfOrientation(DEFAULT_PDF_CONFIG.orientation);
+    setPdfMarginTop(DEFAULT_PDF_CONFIG.marginTop);
+    setPdfMarginBottom(DEFAULT_PDF_CONFIG.marginBottom);
+    setPdfMarginLeft(DEFAULT_PDF_CONFIG.marginLeft);
+    setPdfMarginRight(DEFAULT_PDF_CONFIG.marginRight);
+    setPdfFontSizeBase(DEFAULT_PDF_CONFIG.fontSizeBase);
+    setPdfFontSizeFeedback(DEFAULT_PDF_CONFIG.fontSizeFeedback);
+    try {
+      localStorage.removeItem(PDF_CONFIG_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setPdfConfigSaved(false);
+  };
 
   // Filter states
   const [filterGrade, setFilterGrade] = useState("all");
   const [filterSubject, setFilterSubject] = useState("all");
 
   useEffect(() => {
+    let unsubscribeTemplates: (() => void) | null = null;
+
+    const cleanupTemplates = () => {
+      if (unsubscribeTemplates) {
+        unsubscribeTemplates();
+        unsubscribeTemplates = null;
+      }
+    };
+
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      cleanupTemplates();
+
       if (user && currentYear) {
         fetchInitialData(user.uid);
         
@@ -56,7 +194,7 @@ export default function SubmissionViewer() {
           where("teacherId", "==", user.uid)
         );
         
-        const unsubscribeTemplates = onSnapshot(q, (querySnapshot) => {
+        unsubscribeTemplates = onSnapshot(q, (querySnapshot) => {
           const templatesList: CommentTemplate[] = [];
           querySnapshot.forEach((doc) => {
             templatesList.push({ id: doc.id, ...doc.data() } as CommentTemplate);
@@ -65,12 +203,11 @@ export default function SubmissionViewer() {
           templatesList.sort((a, b) => a.minScore - b.minScore);
           setCommentTemplates(templatesList);
         }, (error) => {
+          if (!auth.currentUser) {
+            return;
+          }
           handleFirestoreError(error, OperationType.LIST, "comment_templates");
         });
-
-        return () => {
-          unsubscribeTemplates();
-        };
       } else {
         // Clear data if logged out or no year selected
         setExams([]);
@@ -80,7 +217,10 @@ export default function SubmissionViewer() {
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      cleanupTemplates();
+      unsubscribeAuth();
+    };
   }, [currentYear]);
 
   const fetchInitialData = async (userId: string) => {
@@ -240,7 +380,7 @@ export default function SubmissionViewer() {
               return `
                 <tr>
                   <td style="border: 1px solid #ddd; padding: 8px;">${index + 1}</td>
-                  <td style="border: 1px solid #ddd; padding: 8px;">${sub.schoolName || "N/A"}</td>
+                  <td style="border: 1px solid #ddd; padding: 8px;">${pdfSchoolName.trim() || sub.schoolName || "N/A"}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${sub.studentName}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${cls ? cls.name : "N/A"}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${Math.round(sub.score)}</td>
@@ -257,11 +397,12 @@ export default function SubmissionViewer() {
     element.innerHTML = content;
     
     const opt = {
-      margin: [10, 10, 10, 10] as [number, number, number, number],
+      // html2pdf.js margin order: [top, left, bottom, right]
+      margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
       filename: `Bao_cao_${selectedExam.title}_${selectedClassName}.pdf`.replace(/\s+/g, '_'),
       image: { type: 'jpeg' as const, quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const },
+      jsPDF: { unit: 'mm' as const, format: pdfPaperSize, orientation: pdfOrientation },
       pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
     };
 
@@ -270,175 +411,42 @@ export default function SubmissionViewer() {
 
   const exportAllDetailedPDFs = async () => {
     if (!selectedExam || sortedDisplaySubmissions.length === 0) return;
-    
+
     const zip = new JSZip();
-    const totalPoints = parseFloat(selectedExam.questions.reduce((a, b) => a + b.points, 0).toFixed(2));
-    
     setLoading(true);
-    
+
     try {
       for (const sub of sortedDisplaySubmissions) {
         const studentName = sub.studentName;
-        const schoolName = sub.schoolName || "...";
-        const className = classes.find(c => c.id === sub.classId)?.name || "...";
-        const examTitle = selectedExam.title;
-        
-        // Calculate split scores
-        let scoreLTRaw = 0;
-        let scoreTHRaw = 0;
-        selectedExam.questions.forEach(q => {
-          const answer = sub.answers[q.id];
-          const manualGrade = sub.manualGrades?.[q.id];
-          const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-          if (isCorrect) {
-            // Updated logic: Only single/multiple choice go to LT (Theory)
-            // Matching, Reorder, Drag & Drop, and Essay go to TH (Practical)
-            if (q.section === 'MCQ' || (q.type === 'single_choice' || q.type === 'multiple_choice')) {
-              scoreLTRaw += q.points;
-            } else {
-              scoreTHRaw += q.points;
-            }
-          }
+        const className = classes.find((c) => c.id === sub.classId)?.name || "...";
+        const content = buildSubmissionPDFHtml({
+          exam: selectedExam,
+          submission: sub,
+          classes,
+          pdfFontSizeBase,
+          pdfFontSizeFeedback,
+          schoolName: pdfSchoolName,
         });
-        const scoreLT = Math.round(scoreLTRaw);
-        const scoreTH = Math.round(scoreTHRaw);
-
-        const submittedAtDateOnly = format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM/yyyy");
-
-        const content = `
-          <div style="padding: ${pdfMargin}px; font-family: 'Times New Roman', serif; color: #000; line-height: 1.4;">
-            <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
-              <tr>
-                <td style="width: 45%; vertical-align: top; padding: 10px 12px;">
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Trường: ${schoolName}</p>
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${className}</p>
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Họ và tên: ${studentName}</p>
-                </td>
-                <td style="width: 55%; vertical-align: top; padding: 10px 12px;">
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Đề: ${examTitle}</p>
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Môn: ${selectedExam.subject}</p>
-                  <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${selectedExam.grade} &nbsp;&nbsp;&nbsp;&nbsp; Ngày kiểm tra: ${submittedAtDateOnly}</p>
-                </td>
-              </tr>
-              <tr>
-                <td style="width: 30%; padding: 0; vertical-align: top; border: 1.5px solid #000;">
-                  <table style="width: 100%; border-collapse: collapse;">
-                    <tr>
-                      <td style="padding: 8px; text-align: center; font-weight: bold; font-size: ${pdfFontSizeBase}pt; border-bottom: 1.5px solid #000;">Điểm</td>
-                    </tr>
-                    <tr>
-                      <td style="height: 110px; text-align: center; vertical-align: middle; font-size: 32pt; font-weight: bold; line-height: 110px; padding: 0;">${Math.round(sub.score) || (sub.score === 0 ? "0" : "&nbsp;")}</td>
-                    </tr>
-                  </table>
-                </td>
-                <td style="width: 70%; vertical-align: top; padding: 0; border: 1.5px solid #000; border-left: none;">
-                  <table style="width: 100%; border-collapse: collapse; height: 100%;">
-                    <tr>
-                      <td style="padding: 8px; text-align: center; font-weight: bold; font-size: ${pdfFontSizeBase}pt; border-bottom: 1.5px solid #000;">Nhận xét của giáo viên</td>
-                    </tr>
-                    <tr>
-                      <td style="height: 110px; padding: 10px; vertical-align: top; font-size: ${pdfFontSizeFeedback}pt;">${sub.feedback || "&nbsp;"}</td>
-                    </tr>
-                  </table>
-                </td>
-              </tr>
-            </table>
-
-            <div style="margin-top: 15px;">
-              ${(() => {
-                const mcqQuestions = selectedExam.questions.filter(q => q.section === 'MCQ' || (!q.section && (q.type === 'single_choice' || q.type === 'multiple_choice')));
-                const essayQuestions = selectedExam.questions.filter(q => q.section === 'ESSAY' || (!q.section && q.type !== 'single_choice' && q.type !== 'multiple_choice'));
-                
-                let html = '';
-                
-                if (mcqQuestions.length > 0) {
-                  html += `<p style="margin: 15px 0 10px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 5px;">I. TRẮC NGHIỆM</p>`;
-                  html += mcqQuestions.map((q) => {
-                    const idx = selectedExam.questions.findIndex(question => question.id === q.id);
-                    const answer = sub.answers[q.id];
-                    const manualGrade = sub.manualGrades?.[q.id];
-                    const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-                    
-                    const studentAnswerText = q.type === 'practice'
-                      ? "Học sinh thực hành trực tiếp"
-                      : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-                        ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-                        : (answer as string || "Chưa trả lời"));
-
-                    const correctAnswerText = q.type === 'single_choice' || q.type === 'multiple_choice' 
-                      ? (Array.isArray(q.correctAnswer) ? (q.correctAnswer as number[]).map(i => q.options?.[i]).join(", ") : q.options?.[q.correctAnswer as number])
-                      : (q.correctAnswer as string);
-
-                    return `
-                      <div style="margin-bottom: 12px; border: 1px solid #eee; padding: 8px; border-radius: 4px; background-color: ${isCorrect ? '#f0fdf4' : '#fef2f2'}; page-break-inside: avoid;">
-                        <p style="margin: 0 0 6px 0; font-size: ${pdfFontSizeBase - 2}pt;"><strong>Câu ${idx + 1}:</strong> ${q.text} <span style="float: right; font-weight: bold; color: ${isCorrect ? '#16a34a' : '#dc2626'}">${isCorrect ? '[ ĐÚNG ]' : '[ SAI ]'}</span></p>
-                        <div style="margin-left: 10px; font-size: ${pdfFontSizeBase - 4}pt;">
-                          <p style="margin: 2px 0;"><strong>Học sinh trả lời:</strong> ${studentAnswerText}</p>
-                          <p style="margin: 2px 0; color: #16a34a;"><strong>Đáp án đúng:</strong> ${correctAnswerText}</p>
-                        </div>
-                      </div>
-                    `;
-                  }).join("");
-                }
-                
-                if (essayQuestions.length > 0) {
-                  html += `<p style="margin: 20px 0 10px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 5px;">II. TỰ LUẬN</p>`;
-                  html += essayQuestions.map((q) => {
-                    const idx = selectedExam.questions.findIndex(question => question.id === q.id);
-                    const answer = sub.answers[q.id];
-                    const manualGrade = sub.manualGrades?.[q.id];
-                    const isEssayOrPractice = q.type === 'essay' || q.type === 'practice';
-                    const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-                    
-                    const studentAnswerText = q.type === 'practice'
-                      ? "Học sinh thực hành trực tiếp"
-                      : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-                        ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-                        : (answer as string || "Chưa trả lời"));
-
-                    const statusLabel = isEssayOrPractice 
-                      ? (manualGrade !== undefined ? `[ ĐIỂM: ${manualGrade} ]` : `[ CHƯA CHẤM ]`)
-                      : (isCorrect ? '[ ĐÚNG ]' : '[ SAI ]');
-                    
-                    const statusColor = isEssayOrPractice ? '#64748b' : (isCorrect ? '#16a34a' : '#dc2626');
-                    const bgColor = isEssayOrPractice ? '#f8fafc' : (isCorrect ? '#f0fdf4' : '#fef2f2');
-
-                    return `
-                      <div style="margin-bottom: 12px; border: 1px solid #eee; padding: 8px; border-radius: 4px; background-color: ${bgColor}; page-break-inside: avoid;">
-                        <p style="margin: 0 0 6px 0; font-size: ${pdfFontSizeBase - 2}pt;"><strong>Câu ${idx + 1}:</strong> ${q.text} <span style="float: right; font-weight: bold; color: ${statusColor}">${statusLabel}</span></p>
-                        <div style="margin-left: 10px; font-size: ${pdfFontSizeBase - 4}pt;">
-                          <p style="margin: 2px 0;"><strong>Học sinh trả lời:</strong> ${studentAnswerText}</p>
-                          ${!isEssayOrPractice ? `<p style="margin: 2px 0; color: #16a34a;"><strong>Đáp án đúng:</strong> ${q.correctAnswer}</p>` : ''}
-                        </div>
-                      </div>
-                    `;
-                  }).join("");
-                }
-                
-                return html;
-              })()}
-            </div>
-          </div>
-        `;
 
         const element = document.createElement("div");
         element.innerHTML = content;
-        
+
         const opt = {
-          margin: [pdfMargin, pdfMargin, pdfMargin, pdfMargin] as [number, number, number, number],
-          image: { type: 'jpeg' as const, quality: 0.98 },
+          // html2pdf.js margin order: [top, left, bottom, right]
+          margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
+          image: { type: "jpeg" as const, quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const },
-          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+          jsPDF: { unit: "mm" as const, format: pdfPaperSize, orientation: pdfOrientation },
+          pagebreak: { mode: ["css", "legacy"] },
         };
 
-        const blob = await html2pdf().set(opt).from(element).output('blob');
-        const fileName = `${studentName}_${className}.pdf`.replace(/\s+/g, '_');
+        const blob = await html2pdf().set(opt).from(element).output("blob");
+        const fileName = `${studentName}_${className}.pdf`.replace(/\s+/g, "_");
         zip.file(fileName, blob);
       }
 
       const zipContent = await zip.generateAsync({ type: "blob" });
-      const zipFileName = `BaiLam_${selectedExam.title}.zip`.replace(/\s+/g, '_');
+      const zipFileName = `BaiLam_${selectedExam.title}.zip`.replace(/\s+/g, "_");
       saveAs(zipContent, zipFileName);
     } catch (error) {
       console.error("Error creating ZIP:", error);
@@ -448,163 +456,30 @@ export default function SubmissionViewer() {
     }
   };
 
-  const exportSingleSubmissionToPDF = async () => {
-    if (!selectedSubmission || !selectedExam) return;
+  const exportSingleSubmissionToPDF = async (targetSubmission?: Submission) => {
+    const sub = targetSubmission || selectedSubmission;
+    if (!sub || !selectedExam) return;
 
-    const studentName = selectedSubmission.studentName;
-    const schoolName = selectedSubmission.schoolName || "...";
-    const className = classes.find(c => c.id === selectedSubmission.classId)?.name || "...";
-    const examTitle = selectedExam.title;
-    
-    // Calculate split scores
-    let scoreLTRaw = 0;
-    let scoreTHRaw = 0;
-    selectedExam.questions.forEach(q => {
-      const answer = selectedSubmission.answers[q.id];
-      const manualGrade = selectedSubmission.manualGrades?.[q.id];
-      const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-      if (isCorrect) {
-        // Updated logic: Only single/multiple choice go to LT (Theory)
-        // Matching, Reorder, Drag & Drop, and Essay go to TH (Practical)
-        if (q.section === 'MCQ' || (q.type === 'single_choice' || q.type === 'multiple_choice')) {
-          scoreLTRaw += q.points;
-        } else {
-          scoreTHRaw += q.points;
-        }
-      }
+    const content = buildSubmissionPDFHtml({
+      exam: selectedExam,
+      submission: sub,
+      classes,
+      pdfFontSizeBase,
+      pdfFontSizeFeedback,
+      schoolName: pdfSchoolName,
     });
-    const scoreLT = Math.round(scoreLTRaw);
-    const scoreTH = Math.round(scoreTHRaw);
-
-    const totalPoints = parseFloat(selectedExam.questions.reduce((a, b) => a + b.points, 0).toFixed(2));
-    const submittedAtDateOnly = format(selectedSubmission.submittedAt instanceof Date ? selectedSubmission.submittedAt : (selectedSubmission.submittedAt as any).toDate(), "dd/MM/yyyy");
-
-    const content = `
-      <div style="padding: ${pdfMargin}px; font-family: 'Times New Roman', serif; color: #000; line-height: 1.4;">
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
-          <tr>
-            <td style="width: 45%; vertical-align: top; padding: 10px 12px;">
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Trường: ${schoolName}</p>
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${className}</p>
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Họ và tên: ${studentName}</p>
-            </td>
-            <td style="width: 55%; vertical-align: top; padding: 10px 12px;">
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Đề: ${examTitle}</p>
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Môn: ${selectedExam.subject}</p>
-              <p style="margin: 4px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${selectedExam.grade} &nbsp;&nbsp;&nbsp;&nbsp; Ngày kiểm tra: ${submittedAtDateOnly}</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="width: 30%; padding: 0; vertical-align: top; border: 1.5px solid #000;">
-              <table style="width: 100%; border-collapse: collapse;">
-                <tr>
-                  <td style="padding: 8px; text-align: center; font-weight: bold; font-size: ${pdfFontSizeBase}pt; border-bottom: 1.5px solid #000;">Điểm</td>
-                </tr>
-                <tr>
-                  <td style="height: 110px; text-align: center; vertical-align: middle; font-size: 32pt; font-weight: bold; line-height: 110px; padding: 0;">${Math.round(selectedSubmission.score) || (selectedSubmission.score === 0 ? "0" : "&nbsp;")}</td>
-                </tr>
-              </table>
-            </td>
-            <td style="width: 70%; vertical-align: top; padding: 0; border: 1.5px solid #000; border-left: none;">
-              <table style="width: 100%; border-collapse: collapse; height: 100%;">
-                <tr>
-                  <td style="padding: 8px; text-align: center; font-weight: bold; font-size: ${pdfFontSizeBase}pt; border-bottom: 1.5px solid #000;">Nhận xét của giáo viên</td>
-                </tr>
-                <tr>
-                  <td style="height: 110px; padding: 10px; vertical-align: top; font-size: ${pdfFontSizeFeedback}pt;">${selectedSubmission.feedback || "&nbsp;"}</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <div style="margin-top: 15px;">
-          ${(() => {
-            const mcqQuestions = selectedExam.questions.filter(q => q.section === 'MCQ' || (!q.section && (q.type === 'single_choice' || q.type === 'multiple_choice')));
-            const essayQuestions = selectedExam.questions.filter(q => q.section === 'ESSAY' || (!q.section && q.type !== 'single_choice' && q.type !== 'multiple_choice'));
-            
-            let html = '';
-            
-            if (mcqQuestions.length > 0) {
-              html += `<p style="margin: 15px 0 10px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 5px;">I. TRẮC NGHIỆM</p>`;
-              html += mcqQuestions.map((q) => {
-                const idx = selectedExam.questions.findIndex(question => question.id === q.id);
-                const answer = selectedSubmission.answers[q.id];
-                const manualGrade = selectedSubmission.manualGrades?.[q.id];
-                const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-                
-                const studentAnswerText = q.type === 'practice'
-                  ? "Học sinh thực hành trực tiếp"
-                  : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-                    ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-                    : (answer as string || "Chưa trả lời"));
-
-                const correctAnswerText = q.type === 'single_choice' || q.type === 'multiple_choice' 
-                  ? (Array.isArray(q.correctAnswer) ? (q.correctAnswer as number[]).map(i => q.options?.[i]).join(", ") : q.options?.[q.correctAnswer as number])
-                  : (q.correctAnswer as string);
-
-                return `
-                  <div style="margin-bottom: 12px; border: 1px solid #eee; padding: 8px; border-radius: 4px; background-color: ${isCorrect ? '#f0fdf4' : '#fef2f2'}; page-break-inside: avoid;">
-                    <p style="margin: 0 0 6px 0; font-size: ${pdfFontSizeBase - 2}pt;"><strong>Câu ${idx + 1}:</strong> ${q.text} <span style="float: right; font-weight: bold; color: ${isCorrect ? '#16a34a' : '#dc2626'}">${isCorrect ? '[ ĐÚNG ]' : '[ SAI ]'}</span></p>
-                    <div style="margin-left: 10px; font-size: ${pdfFontSizeBase - 4}pt;">
-                      <p style="margin: 2px 0;"><strong>Học sinh trả lời:</strong> ${studentAnswerText}</p>
-                      <p style="margin: 2px 0; color: #16a34a;"><strong>Đáp án đúng:</strong> ${correctAnswerText}</p>
-                    </div>
-                  </div>
-                `;
-              }).join("");
-            }
-            
-            if (essayQuestions.length > 0) {
-              html += `<p style="margin: 20px 0 10px 0; font-size: 12pt; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 5px;">II. TỰ LUẬN</p>`;
-              html += essayQuestions.map((q) => {
-                const idx = selectedExam.questions.findIndex(question => question.id === q.id);
-                const answer = selectedSubmission.answers[q.id];
-                const manualGrade = selectedSubmission.manualGrades?.[q.id];
-                const isEssayOrPractice = q.type === 'essay' || q.type === 'practice';
-                const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-                
-                const studentAnswerText = q.type === 'practice'
-                  ? "Học sinh thực hành trực tiếp"
-                  : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-                    ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-                    : (answer as string || "Chưa trả lời"));
-
-                const statusLabel = isEssayOrPractice 
-                  ? (manualGrade !== undefined ? `[ ĐIỂM: ${manualGrade} ]` : `[ CHƯA CHẤM ]`)
-                  : (isCorrect ? '[ ĐÚNG ]' : '[ SAI ]');
-                
-                const statusColor = isEssayOrPractice ? '#64748b' : (isCorrect ? '#16a34a' : '#dc2626');
-                const bgColor = isEssayOrPractice ? '#f8fafc' : (isCorrect ? '#f0fdf4' : '#fef2f2');
-
-                return `
-                  <div style="margin-bottom: 12px; border: 1px solid #eee; padding: 8px; border-radius: 4px; background-color: ${bgColor}; page-break-inside: avoid;">
-                    <p style="margin: 0 0 6px 0; font-size: ${pdfFontSizeBase - 2}pt;"><strong>Câu ${idx + 1}:</strong> ${q.text} <span style="float: right; font-weight: bold; color: ${statusColor}">${statusLabel}</span></p>
-                    <div style="margin-left: 10px; font-size: ${pdfFontSizeBase - 4}pt;">
-                      <p style="margin: 2px 0;"><strong>Học sinh trả lời:</strong> ${studentAnswerText}</p>
-                      ${!isEssayOrPractice ? `<p style="margin: 2px 0; color: #16a34a;"><strong>Đáp án đúng:</strong> ${q.correctAnswer}</p>` : ''}
-                    </div>
-                  </div>
-                `;
-              }).join("");
-            }
-            
-            return html;
-          })()}
-        </div>
-      </div>
-    `;
 
     const element = document.createElement("div");
     element.innerHTML = content;
-    
+
     const opt = {
-      margin: [pdfMargin, pdfMargin, pdfMargin, pdfMargin] as [number, number, number, number],
-      filename: `Bai_lam_${studentName}_${examTitle}.pdf`.replace(/\s+/g, '_'),
-      image: { type: 'jpeg' as const, quality: 0.98 },
+      // html2pdf.js margin order: [top, left, bottom, right]
+      margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
+      filename: `Bai_lam_${sub.studentName}_${selectedExam.title}.pdf`.replace(/\s+/g, "_"),
+      image: { type: "jpeg" as const, quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const },
-      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+      jsPDF: { unit: "mm" as const, format: pdfPaperSize, orientation: pdfOrientation },
+      pagebreak: { mode: ["css", "legacy"] },
     };
 
     html2pdf().set(opt).from(element).save();
@@ -634,7 +509,7 @@ export default function SubmissionViewer() {
       return new TableRow({
         children: [
           new TableCell({ children: [new Paragraph({ text: (index + 1).toString() })] }),
-          new TableCell({ children: [new Paragraph({ text: sub.schoolName || "N/A" })] }),
+          new TableCell({ children: [new Paragraph({ text: pdfSchoolName.trim() || sub.schoolName || "N/A" })] }),
           new TableCell({ children: [new Paragraph({ text: sub.studentName })] }),
           new TableCell({ children: [new Paragraph({ text: className })] }),
           new TableCell({ children: [new Paragraph({ text: Math.round(sub.score).toString() })] }),
@@ -646,6 +521,7 @@ export default function SubmissionViewer() {
     const doc = new Document({
       sections: [
         {
+          properties: getDocxPageProperties(),
           children: [
             new Paragraph({
               text: `BÁO CÁO KẾT QUẢ: ${selectedExam.title.toUpperCase()}`,
@@ -678,184 +554,26 @@ export default function SubmissionViewer() {
 
   const exportAllDetailedDocx = async () => {
     if (!selectedExam || sortedDisplaySubmissions.length === 0) return;
-    
-    const totalPoints = parseFloat(selectedExam.questions.reduce((a, b) => a + b.points, 0).toFixed(2));
-    
-    const docChildren: any[] = [];
 
+    const docChildren: (Paragraph | Table)[] = [];
     sortedDisplaySubmissions.forEach((sub, index) => {
-      const studentName = sub.studentName;
-      const schoolName = sub.schoolName || "N/A";
-      const className = classes.find(c => c.id === sub.classId)?.name || "N/A";
-      const examTitle = selectedExam.title;
-      const score = Math.round(sub.score);
-      const submittedAt = format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM/yyyy HH:mm");
-
-      docChildren.push(
-        new Paragraph({
-          children: [new TextRun({ text: "CHI TIẾT BÀI LÀM", bold: true })],
-          heading: HeadingLevel.HEADING_1,
-          alignment: AlignmentType.CENTER,
-        }),
-        new Paragraph({ text: "" }),
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: {
-            top: { style: BorderStyle.NONE },
-            bottom: { style: BorderStyle.NONE },
-            left: { style: BorderStyle.NONE },
-            right: { style: BorderStyle.NONE },
-            insideHorizontal: { style: BorderStyle.NONE },
-            insideVertical: { style: BorderStyle.NONE },
-          },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 45, type: WidthType.PERCENTAGE },
-                  children: [
-                    new Paragraph({ children: [new TextRun({ text: `Trường: ${schoolName}`, bold: true })] }),
-                    new Paragraph({ children: [new TextRun({ text: `Học sinh: ${studentName}`, bold: true })] }),
-                    new Paragraph({ children: [new TextRun({ text: `Lớp: ${className}`, bold: true })] }),
-                  ],
-                }),
-                new TableCell({
-                  width: { size: 55, type: WidthType.PERCENTAGE },
-                  children: [
-                    new Paragraph({ children: [new TextRun({ text: `Đề thi: ${examTitle}`, bold: true })] }),
-                    new Paragraph({ children: [new TextRun({ text: `Môn: ${selectedExam.subject}`, bold: true })] }),
-                    new Paragraph({ 
-                      children: [
-                        new TextRun({ text: `Lớp: ${selectedExam.grade}`, bold: true }),
-                        new TextRun({ text: `    Ngày nộp: ${submittedAt}`, bold: true })
-                      ] 
-                    }),
-                  ],
-                }),
-              ],
-            }),
-          ],
-        }),
-        new Paragraph({ text: "" }),
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 30, type: WidthType.PERCENTAGE },
-                  children: [
-                    new Paragraph({ children: [new TextRun({ text: "Điểm", bold: true })], alignment: AlignmentType.CENTER }),
-                  ],
-                }),
-                new TableCell({
-                  width: { size: 70, type: WidthType.PERCENTAGE },
-                  children: [
-                    new Paragraph({ children: [new TextRun({ text: "Nhận xét của giáo viên", bold: true })], alignment: AlignmentType.CENTER }),
-                  ],
-                }),
-              ],
-            }),
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 30, type: WidthType.PERCENTAGE },
-                  verticalAlign: VerticalAlign.CENTER,
-                  children: [
-                    new Paragraph({ children: [new TextRun({ text: score.toString(), bold: true, size: 64 })], alignment: AlignmentType.CENTER }),
-                  ],
-                }),
-                new TableCell({
-                  children: [
-                    new Paragraph({ text: selectedSubmission.feedback || "" }),
-                  ],
-                }),
-              ],
-            }),
-          ],
-        }),
-        new Paragraph({ text: "" }),
-      );
-
-      const tableRows: TableRow[] = [
-        new TableRow({
-          children: [
-            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Câu hỏi", bold: true })] })] }),
-            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Kết quả", bold: true })] })] }),
-          ],
-        }),
-      ];
-
-      selectedExam.questions.forEach((q, idx) => {
-        const answer = sub.answers[q.id];
-        const manualGrade = sub.manualGrades?.[q.id];
-        const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-        
-        const studentAnswerText = q.type === 'practice'
-          ? "Học sinh thực hành trực tiếp"
-          : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-            ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-            : (answer as string || "Chưa trả lời"));
-
-        const correctAnswerText = q.type === 'single_choice' || q.type === 'multiple_choice' 
-          ? (Array.isArray(q.correctAnswer) ? (q.correctAnswer as number[]).map(i => q.options?.[i]).join(", ") : q.options?.[q.correctAnswer as number])
-          : (q.correctAnswer as string);
-
-        tableRows.push(new TableRow({
-          children: [
-            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: `Câu ${idx + 1}: ${q.text}`, bold: true })] })] }),
-            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: isCorrect ? "ĐÚNG" : "SAI", bold: true })] })] }),
-          ],
-        }));
-
-        if ((q.type === 'single_choice' || q.type === 'multiple_choice') && q.options) {
-          q.options.forEach((opt, optIdx) => {
-            const isSelected = Array.isArray(answer) 
-              ? (answer as number[]).includes(optIdx)
-              : answer === optIdx;
-            
-            tableRows.push(new TableRow({
-              children: [
-                new TableCell({ 
-                  children: [new Paragraph({ text: `   ${String.fromCharCode(65 + optIdx)}. ${opt}${isSelected ? ' (Đã chọn)' : ''}` })],
-                  columnSpan: 2
-                }),
-              ],
-            }));
-          });
-        }
-
-        tableRows.push(new TableRow({
-          children: [
-            new TableCell({ children: [new Paragraph({ text: `Kết quả học sinh: ${studentAnswerText}` })] }),
-            new TableCell({ children: [new Paragraph({ text: `Đáp án đúng: ${correctAnswerText}` })] }),
-          ],
-        }));
-        
-        // Spacer row
-        tableRows.push(new TableRow({
-          children: [
-            new TableCell({ children: [new Paragraph({ text: "" })], columnSpan: 2 }),
-          ],
-        }));
-      });
-
-      docChildren.push(
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: tableRows,
-        }),
-        new Paragraph({ text: "", pageBreakBefore: true })
-      );
+      const addBreak = index < sortedDisplaySubmissions.length - 1;
+      docChildren.push(...buildSubmissionDocxChildren(selectedExam, sub, classes, addBreak, pdfSchoolName));
     });
 
     const doc = new Document({
-      sections: [{ children: docChildren }],
+      sections: [{ properties: getDocxPageProperties(), children: docChildren }],
     });
 
     const blob = await Packer.toBlob(doc);
-    const selectedClassName = selectedClassId === "all" ? "TatCaLop" : (classes.find(c => c.id === selectedClassId)?.name || "LopDaXoa");
-    const fileName = `TatCa_BaiLam_${selectedExam.title}_${selectedClassName}.docx`.replace(/\s+/g, '_');
+    const selectedClassName =
+      selectedClassId === "all"
+        ? "TatCaLop"
+        : classes.find((c) => c.id === selectedClassId)?.name || "LopDaXoa";
+    const fileName = `TatCa_BaiLam_${selectedExam.title}_${selectedClassName}.docx`.replace(
+      /\s+/g,
+      "_"
+    );
     saveAs(blob, fileName);
   };
 
@@ -868,7 +586,7 @@ export default function SubmissionViewer() {
 
     const data = sortedDisplaySubmissions.map((sub, index) => ({
       "STT": index + 1,
-      "Trường": sub.schoolName || "N/A",
+      "Trường": pdfSchoolName.trim() || sub.schoolName || "N/A",
       "Học sinh": sub.studentName,
       "Lớp": classes.find(c => c.id === sub.classId)?.name || "N/A",
       "Điểm số": Math.round(sub.score),
@@ -899,183 +617,21 @@ export default function SubmissionViewer() {
     saveAs(blob, fileName);
   };
 
-  const exportSingleSubmissionToDocx = async () => {
-    if (!selectedSubmission || !selectedExam) return;
-
-    const studentName = selectedSubmission.studentName;
-    const schoolName = selectedSubmission.schoolName || "N/A";
-    const className = classes.find(c => c.id === selectedSubmission.classId)?.name || "N/A";
-    const examTitle = selectedExam.title;
-    const score = Math.round(selectedSubmission.score);
-    const totalPoints = parseFloat(selectedExam.questions.reduce((a, b) => a + b.points, 0).toFixed(2));
-    const submittedAt = format(selectedSubmission.submittedAt instanceof Date ? selectedSubmission.submittedAt : (selectedSubmission.submittedAt as any).toDate(), "dd/MM/yyyy HH:mm");
-
-    const tableRows: TableRow[] = [
-      new TableRow({
-        children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Câu hỏi", bold: true })] })] }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Kết quả", bold: true })] })] }),
-        ],
-      }),
-    ];
-
-    selectedExam.questions.forEach((q, idx) => {
-      const answer = selectedSubmission.answers[q.id];
-      const manualGrade = selectedSubmission.manualGrades?.[q.id];
-      const isEssayOrPractice = q.type === 'essay' || q.type === 'practice';
-      const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-      
-      const statusText = isEssayOrPractice 
-        ? (manualGrade !== undefined ? `Đã chấm: ${manualGrade}` : `Chưa chấm`)
-        : (isCorrect ? "ĐÚNG" : "SAI");
-
-      const studentAnswerText = q.type === 'practice'
-        ? "Học sinh thực hành trực tiếp"
-        : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-          ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "Chưa trả lời"))
-          : (answer as string || "Chưa trả lời"));
-
-      tableRows.push(new TableRow({
-        children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: `Câu ${idx + 1}: ${q.text}`, bold: true })] })] }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: statusText, bold: true })] })] }),
-        ],
-      }));
-
-      if ((q.type === 'single_choice' || q.type === 'multiple_choice') && q.options) {
-        q.options.forEach((opt, optIdx) => {
-          const isSelected = Array.isArray(answer) 
-            ? (answer as number[]).includes(optIdx)
-            : answer === optIdx;
-          
-          tableRows.push(new TableRow({
-            children: [
-              new TableCell({ 
-                children: [new Paragraph({ text: `   ${String.fromCharCode(65 + optIdx)}. ${opt}${isSelected ? ' (Đã chọn)' : ''}` })],
-                columnSpan: 2
-              }),
-            ],
-          }));
-        });
-      }
-
-      const correctAnswerText = q.type === 'single_choice' || q.type === 'multiple_choice' 
-        ? (Array.isArray(q.correctAnswer) ? (q.correctAnswer as number[]).map(i => q.options?.[i]).join(", ") : q.options?.[q.correctAnswer as number])
-        : (q.correctAnswer as string);
-
-      tableRows.push(new TableRow({
-        children: [
-          new TableCell({ children: [new Paragraph({ text: `Kết quả học sinh: ${studentAnswerText}` })] }),
-          new TableCell({ children: [new Paragraph({ text: !isEssayOrPractice ? `Đáp án đúng: ${correctAnswerText}` : '' })] }),
-        ],
-      }));
-      
-      // Spacer row
-      tableRows.push(new TableRow({
-        children: [
-          new TableCell({ children: [new Paragraph({ text: "" })], columnSpan: 2 }),
-        ],
-      }));
-    });
+  const exportSingleSubmissionToDocx = async (targetSubmission?: Submission) => {
+    const sub = targetSubmission || selectedSubmission;
+    if (!sub || !selectedExam) return;
 
     const doc = new Document({
       sections: [
         {
-          children: [
-            new Paragraph({
-              text: "CHI TIẾT BÀI LÀM",
-              heading: HeadingLevel.HEADING_1,
-              alignment: AlignmentType.CENTER,
-            }),
-            new Paragraph({ text: "" }),
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              borders: {
-                top: { style: BorderStyle.NONE },
-                bottom: { style: BorderStyle.NONE },
-                left: { style: BorderStyle.NONE },
-                right: { style: BorderStyle.NONE },
-                insideHorizontal: { style: BorderStyle.NONE },
-                insideVertical: { style: BorderStyle.NONE },
-              },
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      width: { size: 45, type: WidthType.PERCENTAGE },
-                      children: [
-                        new Paragraph({ children: [new TextRun({ text: `Trường: ${schoolName}`, bold: true })] }),
-                        new Paragraph({ children: [new TextRun({ text: `Học sinh: ${studentName}`, bold: true })] }),
-                        new Paragraph({ children: [new TextRun({ text: `Lớp: ${className}`, bold: true })] }),
-                      ],
-                    }),
-                    new TableCell({
-                      width: { size: 55, type: WidthType.PERCENTAGE },
-                      children: [
-                        new Paragraph({ children: [new TextRun({ text: `Đề thi: ${examTitle}`, bold: true })] }),
-                        new Paragraph({ children: [new TextRun({ text: `Môn: ${selectedExam.subject}`, bold: true })] }),
-                        new Paragraph({ 
-                          children: [
-                            new TextRun({ text: `Lớp: ${selectedExam.grade}`, bold: true }),
-                            new TextRun({ text: `    Ngày nộp: ${submittedAt}`, bold: true })
-                          ] 
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-              ],
-            }),
-            new Paragraph({ text: "" }),
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      width: { size: 30, type: WidthType.PERCENTAGE },
-                      children: [
-                        new Paragraph({ children: [new TextRun({ text: "Điểm", bold: true })], alignment: AlignmentType.CENTER }),
-                      ],
-                    }),
-                    new TableCell({
-                      width: { size: 70, type: WidthType.PERCENTAGE },
-                      children: [
-                        new Paragraph({ children: [new TextRun({ text: "Nhận xét của giáo viên", bold: true })], alignment: AlignmentType.CENTER }),
-                      ],
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      width: { size: 30, type: WidthType.PERCENTAGE },
-                      verticalAlign: VerticalAlign.CENTER,
-                      children: [
-                        new Paragraph({ children: [new TextRun({ text: score.toString(), bold: true, size: 64 })], alignment: AlignmentType.CENTER }),
-                      ],
-                    }),
-                    new TableCell({
-                      children: [
-                        new Paragraph({ text: selectedSubmission.feedback || "" }),
-                      ],
-                    }),
-                  ],
-                }),
-              ],
-            }),
-            new Paragraph({ text: "" }),
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              rows: tableRows,
-            }),
-          ],
+          properties: getDocxPageProperties(),
+          children: buildSubmissionDocxChildren(selectedExam, sub, classes, false, pdfSchoolName),
         },
       ],
     });
 
     const blob = await Packer.toBlob(doc);
-    const fileName = `Bai_lam_${studentName}_${examTitle}.docx`.replace(/\s+/g, '_');
+    const fileName = `Bai_lam_${sub.studentName}_${selectedExam.title}.docx`.replace(/\s+/g, "_");
     saveAs(blob, fileName);
   };
 
@@ -1369,13 +925,13 @@ export default function SubmissionViewer() {
               <FileText size={20} />
             </div>
             <div className="text-left">
-              <h3 className="font-semibold text-slate-900">Cấu hình xuất file PDF</h3>
-              <p className="text-xs text-slate-500">Tùy chỉnh lề trang và kích thước phông chữ cho bản in</p>
+              <h3 className="font-semibold text-slate-900">Cấu hình xuất file PDF / Word</h3>
+              <p className="text-xs text-slate-500">Tùy chỉnh tên trường, kiểu giấy, hướng giấy, lề trang và cỡ chữ cho bản in</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-100 px-2 py-1 rounded">
-              Lề: {pdfMargin}mm | Font: {pdfFontSizeBase}pt
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded hidden sm:inline">
+              {PAPER_SIZES.find((p) => p.value === pdfPaperSize)?.shortLabel || "A4"} {pdfOrientation === "landscape" ? "Ngang" : "Dọc"} | Lề: {pdfMarginTop / 10}/{pdfMarginBottom / 10}/{pdfMarginLeft / 10}/{pdfMarginRight / 10}cm | Font: {pdfFontSizeBase}pt
             </span>
             {showPdfSettings ? <ChevronUp className="text-slate-400" /> : <ChevronDown className="text-slate-400" />}
           </div>
@@ -1390,75 +946,219 @@ export default function SubmissionViewer() {
               transition={{ duration: 0.3 }}
               className="border-t border-slate-100"
             >
-              <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-8 bg-slate-50/50">
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Lề trang (mm)</label>
-                    <span className="text-sm font-bold text-indigo-600">{pdfMargin}mm</span>
-                  </div>
+              <div className="p-6 bg-slate-50/50 space-y-6">
+                {/* School Name */}
+                <div className="space-y-2 pb-4 border-b border-slate-200/70">
+                  <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                    Tên trường (hiển thị trên phiếu bài làm & báo cáo)
+                  </label>
                   <input
-                    type="range"
-                    min="0"
-                    max="50"
-                    step="1"
-                    value={pdfMargin}
-                    onChange={(e) => setPdfMargin(Number(e.target.value))}
-                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                    type="text"
+                    value={pdfSchoolName}
+                    onChange={(e) => {
+                      setPdfSchoolName(e.target.value);
+                      setPdfConfigSaved(false);
+                    }}
+                    placeholder="VD: TH Thạnh Yên 1"
+                    className="w-full px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
                   />
-                  <div className="flex justify-between text-[10px] text-slate-400 font-medium">
-                    <span>0mm</span>
-                    <span>25mm</span>
-                    <span>50mm</span>
+                </div>
+
+                {/* Paper Size & Orientation */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-4 border-b border-slate-200/70">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                      Khổ giấy
+                    </label>
+                    <select
+                      value={pdfPaperSize}
+                      onChange={(e) => {
+                        setPdfPaperSize(e.target.value as PaperSizeOption);
+                        setPdfConfigSaved(false);
+                      }}
+                      className="w-full px-3 py-2 text-sm font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
+                    >
+                      {PAPER_SIZES.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                      Hướng giấy
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfOrientation("portrait");
+                          setPdfConfigSaved(false);
+                        }}
+                        className={cn(
+                          "px-3 py-2 rounded-lg text-xs font-bold border transition-colors",
+                          pdfOrientation === "portrait"
+                            ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                        )}
+                      >
+                        Khổ dọc
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfOrientation("landscape");
+                          setPdfConfigSaved(false);
+                        }}
+                        className={cn(
+                          "px-3 py-2 rounded-lg text-xs font-bold border transition-colors",
+                          pdfOrientation === "landscape"
+                            ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                        )}
+                      >
+                        Khổ ngang
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Font chữ chung (pt)</label>
-                    <span className="text-sm font-bold text-indigo-600">{pdfFontSizeBase}pt</span>
+                {/* 4 Independent Margins (cm) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  {[
+                    { label: "Lề trên", value: pdfMarginTop, setter: setPdfMarginTop },
+                    { label: "Lề dưới", value: pdfMarginBottom, setter: setPdfMarginBottom },
+                    { label: "Lề trái", value: pdfMarginLeft, setter: setPdfMarginLeft },
+                    { label: "Lề phải", value: pdfMarginRight, setter: setPdfMarginRight },
+                  ].map((item) => (
+                    <div key={item.label} className="space-y-2">
+                      <div className="flex justify-between items-center gap-2">
+                        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider whitespace-nowrap">{item.label}</label>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <input
+                            type="number"
+                            min={0}
+                            max={5}
+                            step={0.1}
+                            value={item.value / 10}
+                            onChange={(e) => {
+                              const cm = parseFloat(e.target.value);
+                              const nextMm = Number.isFinite(cm)
+                                ? Math.min(50, Math.max(0, Math.round(cm * 10)))
+                                : 0;
+                              item.setter(nextMm);
+                              setPdfConfigSaved(false);
+                            }}
+                            className="w-14 px-1.5 py-0.5 text-center text-xs font-bold text-indigo-700 bg-white border border-slate-200 rounded focus:border-indigo-500 outline-none"
+                          />
+                          <span className="text-[11px] font-bold text-slate-400">cm</span>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="5"
+                        step="0.1"
+                        value={item.value / 10}
+                        onChange={(e) => {
+                          item.setter(Math.round(parseFloat(e.target.value) * 10));
+                          setPdfConfigSaved(false);
+                        }}
+                        className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+                        <span>0cm</span>
+                        <span>2.5cm</span>
+                        <span>5cm</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Font Sizes */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-slate-200/70">
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Font chữ chung (pt)</label>
+                      <span className="text-sm font-bold text-indigo-600">{pdfFontSizeBase}pt</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="8"
+                      max="24"
+                      step="1"
+                      value={pdfFontSizeBase}
+                      onChange={(e) => {
+                        setPdfFontSizeBase(Number(e.target.value));
+                        setPdfConfigSaved(false);
+                      }}
+                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+                      <span>8pt</span>
+                      <span>16pt</span>
+                      <span>24pt</span>
+                    </div>
                   </div>
-                  <input
-                    type="range"
-                    min="8"
-                    max="24"
-                    step="1"
-                    value={pdfFontSizeBase}
-                    onChange={(e) => setPdfFontSizeBase(Number(e.target.value))}
-                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-400 font-medium">
-                    <span>8pt</span>
-                    <span>16pt</span>
-                    <span>24pt</span>
+
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Font nhận xét (pt)</label>
+                      <span className="text-sm font-bold text-indigo-600">{pdfFontSizeFeedback}pt</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="8"
+                      max="20"
+                      step="1"
+                      value={pdfFontSizeFeedback}
+                      onChange={(e) => {
+                        setPdfFontSizeFeedback(Number(e.target.value));
+                        setPdfConfigSaved(false);
+                      }}
+                      className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+                      <span>8pt</span>
+                      <span>14pt</span>
+                      <span>20pt</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Font nhận xét (pt)</label>
-                    <span className="text-sm font-bold text-indigo-600">{pdfFontSizeFeedback}pt</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="8"
-                    max="20"
-                    step="1"
-                    value={pdfFontSizeFeedback}
-                    onChange={(e) => setPdfFontSizeFeedback(Number(e.target.value))}
-                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-400 font-medium">
-                    <span>8pt</span>
-                    <span>14pt</span>
-                    <span>20pt</span>
-                  </div>
+                {/* Action buttons: Save / Reset */}
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                  {pdfConfigSaved && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 mr-1">
+                      <Check size={14} strokeWidth={3} />
+                      Đã lưu cấu hình
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetPdfConfig}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition-colors"
+                  >
+                    <RotateCcw size={13} />
+                    Mặc định
+                  </button>
+                  <button
+                    type="button"
+                    onClick={savePdfConfig}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm"
+                  >
+                    <Save size={13} />
+                    Lưu cấu hình
+                  </button>
                 </div>
               </div>
-              
-              <div className="px-6 py-4 bg-indigo-50/50 border-t border-indigo-100 flex items-center gap-2">
-                <Sparkles size={14} className="text-indigo-400" />
-                <p className="text-[10px] text-indigo-600 font-medium">
-                  <strong>Mẹo:</strong> Giảm kích thước phông chữ và lề trang nếu Thầy/Cô muốn bài thi hiển thị nhiều nội dung hơn trên một trang giấy.
+
+              <div className="px-6 py-3.5 bg-indigo-50/50 border-t border-indigo-100 flex items-center gap-2">
+                <Sparkles size={14} className="text-indigo-400 shrink-0" />
+                <p className="text-[11px] text-indigo-700 font-medium">
+                  <strong>Mẹo:</strong> Giảm kích thước phông chữ và lề trang nếu Thầy/Cô muốn bài thi hiển thị nhiều nội dung hơn trên một trang giấy. Bấm <strong>Lưu cấu hình</strong> để dùng lại cho những lần sau.
                 </p>
               </div>
             </motion.div>
@@ -1557,10 +1257,19 @@ export default function SubmissionViewer() {
                         onClick={exportAllDetailedPDFs}
                         disabled={sortedDisplaySubmissions.length === 0}
                         className="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-slate-900 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
-                        title="Tải tất cả bài làm chi tiết (Từng file riêng biệt - ZIP)"
+                        title="Tải tất cả bài làm chi tiết dạng xem lại bài (PDF - ZIP)"
                       >
                         <FileText size={12} />
                         TẢI TẤT CẢ (ZIP)
+                      </button>
+                      <button
+                        onClick={exportAllDetailedDocx}
+                        disabled={sortedDisplaySubmissions.length === 0}
+                        className="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-indigo-700 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
+                        title="Tải tất cả bài làm chi tiết dạng xem lại bài (Word)"
+                      >
+                        <FileText size={12} />
+                        WORD CHI TIẾT
                       </button>
                       <button
                         onClick={handleDeleteAllSubmissions}
@@ -1641,7 +1350,15 @@ export default function SubmissionViewer() {
                                   onClick={() => setSelectedSubmission(sub)}
                                   className="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-bold text-[9px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-md"
                                 >
-                                  Xem
+                                  Xem bài
+                                </button>
+                                <button
+                                  onClick={() => exportSingleSubmissionToPDF(sub)}
+                                  className="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg font-bold text-[9px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-sm flex items-center gap-1"
+                                  title="Xuất PDF bài làm giống màn hình xem lại bài"
+                                >
+                                  <FileText size={12} />
+                                  PDF
                                 </button>
                                 <button
                                   onClick={() => handleDeleteSubmission(sub.id, sub.studentName)}
@@ -1666,294 +1383,29 @@ export default function SubmissionViewer() {
 
       {/* Submission Detail Modal */}
       {selectedSubmission && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-[24px] shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-300">
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <div>
-                <h3 className="font-serif text-xl text-slate-800 italic">{selectedSubmission.studentName}</h3>
-                <p className="text-slate-400 text-[10px] mt-0.5 truncate max-w-[400px]">{selectedExam?.title}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {!isEditing ? (
-                  <button
-                    onClick={startEditing}
-                    className="flex items-center gap-1.5 bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-blue-100 transition-all border border-blue-100"
-                  >
-                    <Edit3 size={12} />
-                    Điều chỉnh
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleUpdateSubmission}
-                      disabled={isSaving}
-                      className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-md disabled:opacity-50"
-                    >
-                      {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
-                    </button>
-                    <button
-                      onClick={() => setIsEditing(false)}
-                      className="bg-slate-200 text-slate-600 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-slate-300 transition-all"
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                )}
-                <button 
-                  onClick={() => {
-                    setSelectedSubmission(null);
-                    setIsEditing(false);
-                  }} 
-                  className="p-2 text-slate-400 hover:text-rose-500 transition-all"
-                >
-                  <XCircle size={22} />
-                </button>
-              </div>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
-              {selectedExam?.questions.map((q, idx) => {
-                const answer = isEditing ? editingAnswers[q.id] : selectedSubmission.answers[q.id];
-                const manualGrade = isEditing ? editingManualGrades[q.id] : selectedSubmission.manualGrades?.[q.id];
-                const isEssayOrPractice = q.type === 'essay' || q.type === 'practice';
-                const isCorrect = manualGrade !== undefined ? manualGrade === q.points : JSON.stringify(answer) === JSON.stringify(q.correctAnswer);
-                
-                return (
-                  <div key={q.id} className={cn(
-                    "p-5 rounded-2xl border transition-all",
-                    isEditing ? "border-blue-100 bg-blue-50/10" : 
-                    (isEssayOrPractice ? "border-slate-100 bg-slate-50/30" : 
-                    (isCorrect ? "border-emerald-100 bg-emerald-50/20" : "border-rose-100 bg-rose-50/20"))
-                  )}>
-                    <div className="flex justify-between items-start gap-4 mb-4">
-                      <div className="space-y-1">
-                        <p className="text-sm font-bold text-slate-800 leading-snug">
-                          <span className="text-slate-400 mr-1.5">Câu {idx + 1}:</span>
-                          {q.text}
-                        </p>
-                        {q.type === 'practice' && (
-                          <span className="inline-block px-2 py-0.5 rounded-md bg-blue-100 text-blue-600 text-[8px] font-black uppercase tracking-widest">Yêu cầu thực hành trên máy</span>
-                        )}
-                        {q.type === 'essay' && (
-                          <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-600 text-[8px] font-black uppercase tracking-widest">Câu hỏi tự luận</span>
-                        )}
-                      </div>
-                      {!isEditing && (
-                        <div className="flex flex-col items-end gap-1">
-                          {!isEssayOrPractice && (
-                            <div className={cn(
-                              "px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest flex items-center gap-1",
-                              isCorrect ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
-                            )}>
-                              {isCorrect ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                              {isCorrect ? "Đúng" : "Sai"}
-                            </div>
-                          )}
-                          {manualGrade !== undefined && (
-                            <div className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest border border-blue-100">
-                              Đã chấm: {manualGrade}đ
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Practice/Essay Grading UI in edit mode */}
-                    {isEditing && (q.type === 'practice' || q.type === 'essay') && (
-                      <div className="mb-4 p-4 bg-white border border-blue-100 rounded-xl space-y-3">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">Nhập điểm thủ công:</p>
-                          <p className="text-[10px] font-bold text-slate-400">Tối đa: {q.points}đ</p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="number"
-                            min="0"
-                            max={q.points}
-                            step="0.25"
-                            value={editingManualGrades[q.id] ?? ""}
-                            onChange={(e) => {
-                              const val = e.target.value === "" ? 0 : parseFloat(e.target.value);
-                              const cappedVal = Math.min(Math.max(0, val), q.points);
-                              setEditingManualGrades(prev => ({ ...prev, [q.id]: cappedVal }));
-                            }}
-                            className="flex-1 px-4 py-2 rounded-lg text-sm font-bold border-2 border-slate-100 focus:border-blue-500 outline-none transition-all"
-                            placeholder="Nhập số điểm..."
-                          />
-                          <div className="px-4 py-2 bg-slate-50 rounded-lg text-xs font-bold text-slate-500 border border-slate-100">
-                            /{q.points}đ
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Options / Editing UI */}
-                    {(q.type === 'single_choice' || q.type === 'multiple_choice') && q.options && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-4">
-                        {q.options.map((opt, optIdx) => {
-                          const isSelected = Array.isArray(answer) 
-                            ? (answer as number[]).includes(optIdx)
-                            : answer === optIdx;
-
-                          if (isEditing) {
-                            return (
-                              <button
-                                key={optIdx}
-                                onClick={() => {
-                                  if (q.type === 'single_choice') {
-                                    setEditingAnswers(prev => ({ ...prev, [q.id]: optIdx }));
-                                  } else {
-                                    const current = Array.isArray(answer) ? [...answer] : [];
-                                    const next = current.includes(optIdx) 
-                                      ? current.filter(i => i !== optIdx) 
-                                      : [...current, optIdx];
-                                    setEditingAnswers(prev => ({ ...prev, [q.id]: next }));
-                                  }
-                                }}
-                                className={cn(
-                                  "px-3 py-2 rounded-xl border text-xs transition-all flex items-center gap-2.5",
-                                  isSelected 
-                                    ? "bg-blue-600 border-blue-600 text-white shadow-md font-bold" 
-                                    : "bg-white border-slate-100 text-slate-500 hover:border-blue-300"
-                                )}
-                              >
-                                <div className={cn(
-                                  "w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black shrink-0",
-                                  isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-400"
-                                )}>
-                                  {String.fromCharCode(65 + optIdx)}
-                                </div>
-                                <span className="flex-1 truncate text-left">{opt}</span>
-                              </button>
-                            );
-                          }
-
-                          return (
-                            <div 
-                              key={optIdx} 
-                              className={cn(
-                                "px-3 py-2 rounded-xl border text-xs transition-all flex items-center gap-2.5",
-                                isSelected 
-                                  ? "bg-blue-600 border-blue-600 text-white shadow-md font-bold" 
-                                  : "bg-white border-slate-100 text-slate-500"
-                              )}
-                            >
-                              <div className={cn(
-                                "w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black shrink-0",
-                                isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-400"
-                              )}>
-                                {String.fromCharCode(65 + optIdx)}
-                              </div>
-                              <span className="flex-1 truncate">{opt}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="flex flex-col gap-1 p-3 bg-white/60 rounded-xl border border-white shadow-sm">
-                        <span className="text-[8px] font-black uppercase tracking-widest text-slate-400">
-                          {isEditing ? "Điều chỉnh câu trả lời" : "Học sinh trả lời"}
-                        </span>
-                        {isEditing && (q.type !== 'single_choice' && q.type !== 'multiple_choice') ? (
-                          <textarea
-                            value={answer || ""}
-                            onChange={(e) => setEditingAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                            className="w-full bg-blue-50/50 border border-blue-100 rounded-lg p-2 text-xs focus:ring-1 focus:ring-blue-400 outline-none"
-                            rows={2}
-                            placeholder="Nhập câu trả lời điều chỉnh..."
-                          />
-                        ) : (
-                          <div className={cn("font-bold text-xs", !isEditing && (isCorrect ? "text-emerald-600" : "text-rose-600"))}>
-                            {q.type === 'practice' 
-                              ? "Học sinh thực hành trực tiếp trên máy" 
-                              : (q.type === 'single_choice' || q.type === 'multiple_choice' 
-                                ? (Array.isArray(answer) ? answer.map(i => q.options?.[i]).join(", ") : (q.options?.[answer as number] || "N/A"))
-                                : (answer as string || "N/A"))}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex flex-col gap-1 p-3 bg-emerald-50 rounded-xl border border-emerald-100 shadow-sm">
-                        <span className="text-[8px] font-black uppercase tracking-widest text-emerald-600">Đáp án đúng</span>
-                        <div className="text-emerald-700 font-bold text-xs italic">
-                          {q.type === 'single_choice' || q.type === 'multiple_choice' 
-                            ? (Array.isArray(q.correctAnswer) ? (q.correctAnswer as number[]).map(i => q.options?.[i]).join(", ") : q.options?.[q.correctAnswer as number])
-                            : (q.correctAnswer as string)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Feedback Section */}
-              <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 mt-6">
-                <div className="flex justify-between items-center mb-4">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare size={18} className="text-indigo-600" />
-                    <h4 className="font-bold text-slate-800 text-sm">Nhận xét của giáo viên</h4>
-                  </div>
-                  {isEditing && (
-                    <button
-                      onClick={generateAutoFeedback}
-                      className="flex items-center gap-1.5 bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-indigo-100 transition-all border border-indigo-100"
-                    >
-                      <Sparkles size={12} />
-                      Nhận xét tự động
-                    </button>
-                  )}
-                </div>
-                
-                {isEditing ? (
-                  <textarea
-                    value={editingFeedback}
-                    onChange={(e) => setEditingFeedback(e.target.value)}
-                    placeholder="Nhập nhận xét của giáo viên tại đây..."
-                    className="w-full h-32 px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all outline-none text-sm text-slate-700 resize-none bg-white"
-                  />
-                ) : (
-                  <div className="min-h-[80px] p-4 rounded-xl bg-white border border-slate-100 text-sm text-slate-600 italic">
-                    {selectedSubmission.feedback || "Chưa có nhận xét cho bài làm này."}
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center">
-              <div>
-                <span className="text-slate-400 font-black uppercase tracking-widest text-[8px]">Điểm số</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-2xl font-serif text-slate-800 italic">
-                    {Math.round(selectedSubmission.score)}
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={exportSingleSubmissionToPDF}
-                  className="bg-slate-900 text-white px-4 py-2.5 rounded-xl font-bold uppercase tracking-widest text-[9px] hover:bg-slate-800 transition-all shadow-lg flex items-center gap-1.5"
-                >
-                  <FileText size={14} />
-                  Xuất PDF
-                </button>
-                <button
-                  onClick={exportSingleSubmissionToDocx}
-                  className="bg-white border border-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-bold uppercase tracking-widest text-[9px] hover:bg-slate-50 transition-all flex items-center gap-1.5 shadow-sm"
-                >
-                  <FileText size={14} />
-                  Xuất Word
-                </button>
-                <button
-                  onClick={() => setSelectedSubmission(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 transition-all"
-                >
-                  Đóng
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SubmissionReviewModal
+          selectedSubmission={selectedSubmission}
+          selectedExam={selectedExam}
+          classes={classes}
+          isEditing={isEditing}
+          editingAnswers={editingAnswers}
+          setEditingAnswers={setEditingAnswers}
+          editingManualGrades={editingManualGrades}
+          setEditingManualGrades={setEditingManualGrades}
+          editingFeedback={editingFeedback}
+          setEditingFeedback={setEditingFeedback}
+          isSaving={isSaving}
+          onStartEditing={startEditing}
+          onCancelEditing={() => setIsEditing(false)}
+          onSaveEditing={handleUpdateSubmission}
+          onGenerateAutoFeedback={generateAutoFeedback}
+          onExportPDF={() => exportSingleSubmissionToPDF()}
+          onExportDocx={() => exportSingleSubmissionToDocx()}
+          onClose={() => {
+            setSelectedSubmission(null);
+            setIsEditing(false);
+          }}
+        />
       )}
     </div>
   );

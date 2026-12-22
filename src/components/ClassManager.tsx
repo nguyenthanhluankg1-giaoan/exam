@@ -51,6 +51,30 @@ export default function ClassManager() {
         });
       });
       setClasses(classesList);
+
+      // Automatically migrate legacy class codes that contain letters/symbols to digits only
+      const legacyClasses = classesList.filter((cls) => !/^\d+$/.test(cls.code));
+      if (legacyClasses.length > 0 && auth.currentUser) {
+        const updatedMap = new Map<string, string>();
+        for (const cls of legacyClasses) {
+          const digitsOnly = cls.code.replace(/\D/g, "");
+          const preferred = digitsOnly.length >= 4 ? digitsOnly : undefined;
+          try {
+            const newCode = await generateUniqueCode(preferred);
+            await updateDoc(doc(db, "classes", cls.id), { code: newCode });
+            updatedMap.set(cls.id, newCode);
+          } catch (err) {
+            console.error(`Error migrating class code for ${cls.id}:`, err);
+          }
+        }
+        if (updatedMap.size > 0) {
+          setClasses((prev) =>
+            prev.map((cls) =>
+              updatedMap.has(cls.id) ? { ...cls, code: updatedMap.get(cls.id)! } : cls
+            )
+          );
+        }
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, "classes");
     } finally {
@@ -58,22 +82,34 @@ export default function ClassManager() {
     }
   };
 
-  const generateUniqueCode = async (): Promise<string> => {
-    const chars = "0123456789"; 
+  const generateUniqueCode = async (preferredCode?: string): Promise<string> => {
+    const chars = "0123456789";
+
+    if (preferredCode && /^\d+$/.test(preferredCode)) {
+      const preferredQ = query(collection(db, "classes"), where("code", "==", preferredCode));
+      const preferredSnap = await getDocs(preferredQ);
+      if (preferredSnap.empty) {
+        return preferredCode;
+      }
+    }
+
     let code = "";
     let isUnique = false;
-    
+    let attempts = 0;
+
     while (!isUnique) {
-      code = "NTL-";
-      for (let i = 0; i < 4; i++) {
+      const length = attempts >= 15 ? 6 : 4;
+      code = "";
+      for (let i = 0; i < length; i++) {
         code += chars.charAt(Math.floor(Math.random() * chars.length));
       }
-      
+
       const q = query(collection(db, "classes"), where("code", "==", code));
       const snap = await getDocs(q);
       if (snap.empty) {
         isUnique = true;
       }
+      attempts++;
     }
     return code;
   };

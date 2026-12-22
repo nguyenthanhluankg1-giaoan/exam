@@ -19,6 +19,7 @@
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
+        "code": { "type": "string", "maxLength": 20, "pattern": "^[0-9]+$" },
         "teacherId": { "type": "string" },
         "academicYearId": { "type": "string" },
         "students": {

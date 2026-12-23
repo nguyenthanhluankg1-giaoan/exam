@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { collection, addDoc, query, where, getDocs, Timestamp, updateDoc, doc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
 import { Class, Question, QuestionType, Exam } from "../types";
-import { Plus, Trash2, Save, Sparkles, AlertCircle, ChevronDown, ChevronUp, FilePlus, Pencil, CheckCircle2, Eye, X, ArrowRight, GripVertical, Calendar } from "lucide-react";
+import { Plus, Trash2, Save, Sparkles, AlertCircle, ChevronDown, ChevronUp, FilePlus, Pencil, CheckCircle2, Eye, X, ArrowRight, GripVertical, Calendar, Upload, FileText } from "lucide-react";
 import { motion } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { cn } from "../lib/utils";
 import { useAcademicYear } from "../lib/AcademicYearContext";
+import { parseDocxExamFile, ParsedDocxQuestion } from "../lib/docxExamParser";
+import DocxImportModal from "./DocxImportModal";
 
 interface QuestionItemProps {
   q: Question;
@@ -480,6 +482,47 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
 
   const updateQuestion = (id: string, updates: Partial<Question>) => {
     setQuestions(questions.map((q) => (q.id === id ? { ...q, ...updates } : q)));
+  };
+
+  const docxInputRef = useRef<HTMLInputElement | null>(null);
+  const [isParsingDocx, setIsParsingDocx] = useState(false);
+  const [docxError, setDocxError] = useState<string | null>(null);
+  const [docxPreviewData, setDocxPreviewData] = useState<{
+    fileName: string;
+    questions: ParsedDocxQuestion[];
+    warnings: string[];
+  } | null>(null);
+
+  const handleDocxFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith(".docx")) {
+      setDocxError("Vui lòng chọn tệp Word định dạng .docx.");
+      return;
+    }
+
+    setDocxError(null);
+    setIsParsingDocx(true);
+    try {
+      const result = await parseDocxExamFile(file, 0.5);
+      setDocxPreviewData({
+        fileName: file.name,
+        questions: result.questions,
+        warnings: result.warnings,
+      });
+    } catch (err: any) {
+      setDocxError(err?.message || "Không thể đọc tệp Word (.docx). Vui lòng kiểm tra lại tệp.");
+    } finally {
+      setIsParsingDocx(false);
+    }
+  };
+
+  const handleConfirmDocxImport = (importedQuestions: Question[], mode: "append" | "replace") => {
+    setQuestions((prev) => (mode === "replace" ? importedQuestions : [...prev, ...importedQuestions]));
+    setDocxPreviewData(null);
+    setDocxError(null);
   };
 
   const handleSaveExam = async () => {
@@ -982,6 +1025,61 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
               <p className="text-[10px] text-[#9A9A8C] italic">* Để trống nếu không giới hạn thời gian.</p>
             </div>
           </div>
+
+          {/* Upload .docx Exam Card */}
+          <div className="bg-white p-5 rounded-2xl border border-blue-200/80 shadow-sm space-y-3">
+            <input
+              ref={docxInputRef}
+              type="file"
+              accept=".docx"
+              onChange={(e) => void handleDocxFileChange(e)}
+              className="hidden"
+            />
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <FileText size={17} />
+              </div>
+              <div>
+                <h4 className="font-serif text-base font-black text-slate-900 leading-tight">
+                  Tải đề thi từ Word (.docx)
+                </h4>
+                <p className="text-[10px] text-slate-500 font-medium">
+                  Nhập nhanh toàn bộ câu hỏi từ tệp Word
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-[10px] text-slate-600 leading-relaxed font-mono">
+              <div className="font-sans font-bold text-slate-500 uppercase tracking-wider text-[9px] mb-1">
+                Định dạng mẫu:
+              </div>
+              <div>Câu 1. Nội dung câu hỏi? (0.5 điểm)</div>
+              <div>A. Đáp án A</div>
+              <div>B. Đáp án B</div>
+              <div>C. Đáp án C</div>
+              <div>D. Đáp án D</div>
+            </div>
+
+            <p className="text-[10px] text-slate-400 leading-snug">
+              Tự động nhận diện đáp án đúng nếu in đậm, gạch chân, tô màu/nền, đánh dấu <span className="font-bold text-slate-600">*</span> hoặc có mục <span className="font-bold text-slate-600">Đáp án</span> ở cuối tệp.
+            </p>
+
+            {docxError && (
+              <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold">
+                {docxError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isParsingDocx}
+              onClick={() => docxInputRef.current?.click()}
+              className="w-full bg-blue-600 text-white py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+            >
+              <Upload size={15} />
+              {isParsingDocx ? "Đang đọc tệp..." : "Chọn tệp .docx tải lên"}
+            </button>
+          </div>
         </div>
 
         {/* Questions List */}
@@ -993,9 +1091,18 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
               </div>
               <div>
                 <p className="text-xl font-serif text-[#2A2D24] mb-2">Chưa có câu hỏi nào</p>
-                <p className="text-[#6B6B5E]">Bắt đầu bằng cách thêm câu hỏi thủ công bên dưới.</p>
+                <p className="text-[#6B6B5E]">Tải lên tệp Word (.docx) ở bên trái hoặc bấm nút bên dưới để thêm nhanh.</p>
               </div>
-              <div className="flex flex-wrap justify-center gap-4 mt-4">
+              <button
+                type="button"
+                disabled={isParsingDocx}
+                onClick={() => docxInputRef.current?.click()}
+                className="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
+              >
+                <Upload size={15} />
+                {isParsingDocx ? "Đang đọc tệp..." : "Tải đề thi từ file .docx"}
+              </button>
+              <div className="flex flex-wrap justify-center gap-4 mt-2">
                 <div className="flex flex-col items-center gap-2">
                   <span className="text-[10px] font-black uppercase text-slate-400">I. TRẮC NGHIỆM</span>
                   <div className="flex gap-2">
@@ -1090,6 +1197,17 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
           )}
         </div>
       </div>
+
+      {docxPreviewData && (
+        <DocxImportModal
+          fileName={docxPreviewData.fileName}
+          initialQuestions={docxPreviewData.questions}
+          warnings={docxPreviewData.warnings}
+          existingQuestionCount={questions.length}
+          onConfirm={handleConfirmDocxImport}
+          onClose={() => setDocxPreviewData(null)}
+        />
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardLi
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { motion } from "motion/react";
 import { cn } from "../lib/utils";
+import { calculateRawSubmissionScore } from "../lib/submissionExport";
 
 const isFullscreenActive = (): boolean => {
   if (typeof document === "undefined") return false;
@@ -673,45 +674,7 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
     setIsSubmitting(true);
     const path = "submissions";
     try {
-      let score = 0;
-      exam.questions.forEach((q) => {
-        const studentAnswer = answers[q.id];
-        if (q.type === 'single_choice' || q.type === 'multiple_choice') {
-          if (JSON.stringify(studentAnswer) === JSON.stringify(q.correctAnswer)) {
-            score += q.points;
-          }
-        } else if (q.type === 'matching') {
-          // Check if all pairs match
-          let allCorrect = true;
-          q.options?.forEach((opt, idx) => {
-            if (studentAnswer?.[opt] !== q.matchingOptions?.[idx]) {
-              allCorrect = false;
-            }
-          });
-          if (allCorrect && Object.keys(studentAnswer || {}).length === (q.options?.length || 0)) {
-            score += q.points;
-          }
-        } else if (q.type === 'reorder') {
-          if (JSON.stringify(studentAnswer) === JSON.stringify(q.options)) {
-            score += q.points;
-          }
-        } else if (q.type === 'drag_and_drop') {
-          let allCorrect = true;
-          Object.keys(q.correctAnswer || {}).forEach((key) => {
-            if (String(studentAnswer?.[key]).trim().toLowerCase() !== String(q.correctAnswer[key]).trim().toLowerCase()) {
-              allCorrect = false;
-            }
-          });
-          if (allCorrect) score += q.points;
-        }
-      });
-
-      const totalPoints = exam.questions.reduce((a, b) => a + b.points, 0);
-      let finalScore = score;
-      if (totalPoints > 0 && totalPoints !== 10) {
-        finalScore = (score / totalPoints) * 10;
-      }
-      finalScore = Math.round(finalScore);
+      const finalScore = calculateRawSubmissionScore(exam.questions, answers);
 
       await addDoc(collection(db, path), {
         examId: exam.id,

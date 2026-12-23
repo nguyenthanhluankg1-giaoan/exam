@@ -20,6 +20,50 @@ export type QuestionEval = {
   isUnanswered: boolean;
 };
 
+export function roundScore(score: number): number {
+  const clean = Math.round(Number(score || 0) * 100) / 100;
+  return Math.round(clean);
+}
+
+export function formatScore(score: number): string {
+  if (score === null || score === undefined || Number.isNaN(Number(score))) {
+    return "0";
+  }
+  return String(roundScore(Number(score)));
+}
+
+export function formatPoints(points: number): string {
+  if (points === null || points === undefined || Number.isNaN(Number(points))) {
+    return "0";
+  }
+  return String(Math.round(Number(points) * 100) / 100);
+}
+
+export function calculateExamTotalPoints(exam: Exam | null | undefined): number {
+  if (!exam || !Array.isArray(exam.questions)) return 0;
+  return Math.round(exam.questions.reduce((sum, q) => sum + Number(q.points || 0), 0) * 100) / 100;
+}
+
+export function calculateRawSubmissionScore(
+  questions: Question[],
+  answers: Record<string, any>,
+  manualGrades?: Record<string, number>
+): number {
+  let rawScore = 0;
+  questions.forEach((q) => {
+    const manual = manualGrades?.[q.id];
+    if (manual !== undefined) {
+      rawScore += Number(manual);
+      return;
+    }
+    const { isCorrect } = evaluateQuestion(q, answers?.[q.id]);
+    if (isCorrect) {
+      rawScore += Number(q.points || 0);
+    }
+  });
+  return roundScore(rawScore);
+}
+
 export function evaluateQuestion(
   q: Question,
   answer: any,
@@ -462,7 +506,7 @@ export function buildSubmissionPDFHtml({
           <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px 12px 6px; font-weight: bold; font-size: ${pdfFontSizeBase}pt; line-height: 1.15;">Nhận xét của giáo viên</div>
         </div>
         <div style="display: flex; width: 100%; min-height: 60px; box-sizing: border-box;">
-          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px 20px 6px; font-size: 26pt; font-weight: bold; line-height: 1;">${Math.round(submission.score) || (submission.score === 0 ? "0" : "&nbsp;")}</div>
+          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px 20px 6px; font-size: 26pt; font-weight: bold; line-height: 1;">${formatScore(submission.score)}</div>
           <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 6px 10px 12px 10px; font-size: ${pdfFontSizeFeedback}pt; line-height: 1.3; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
         </div>
       </div>
@@ -491,7 +535,7 @@ export function buildSubmissionDocxChildren(
   const schoolName = (schoolNameOverride && schoolNameOverride.trim()) || submission.schoolName || "N/A";
   const className = classes.find((c) => c.id === submission.classId)?.name || "N/A";
   const examTitle = exam.title;
-  const score = Math.round(submission.score);
+  const score = formatScore(submission.score);
   const submittedAt = format(safeDate(submission.submittedAt), "dd/MM/yyyy HH:mm");
   const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 

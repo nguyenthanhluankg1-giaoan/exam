@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { collection, query, where, getDocs, doc, getDoc, deleteDoc, updateDoc, onSnapshot } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, getDoc, deleteDoc, updateDoc, onSnapshot, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, OperationType, handleFirestoreError } from "../lib/firebase";
 import { Exam, Submission, Class } from "../types";
@@ -19,9 +19,15 @@ import { CommentTemplate } from "../types";
 import { motion, AnimatePresence } from "motion/react";
 import { useAcademicYear } from "../lib/AcademicYearContext";
 import SubmissionReviewModal from "./SubmissionReviewModal";
+import BulkPracticeGradeModal from "./BulkPracticeGradeModal";
 import {
   buildSubmissionDocxChildren,
   buildSubmissionPDFHtml,
+  calculateExamTotalPoints,
+  calculateRawSubmissionScore,
+  formatPoints,
+  formatScore,
+  roundScore,
 } from "../lib/submissionExport";
 
 export default function SubmissionViewer() {
@@ -39,6 +45,10 @@ export default function SubmissionViewer() {
   const [editingFeedback, setEditingFeedback] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [commentTemplates, setCommentTemplates] = useState<CommentTemplate[]>([]);
+  const [autoFeedbackNotice, setAutoFeedbackNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [isBulkCommenting, setIsBulkCommenting] = useState(false);
+  const [showBulkCommentConfirm, setShowBulkCommentConfirm] = useState(false);
+  const [showBulkPracticeModal, setShowBulkPracticeModal] = useState(false);
 
   // Export Configuration States (persisted in localStorage)
   type PaperSizeOption = "a4" | "a5" | "a3" | "letter" | "legal";
@@ -294,33 +304,52 @@ export default function SubmissionViewer() {
     ? submissions 
     : submissions.filter(s => s.classId === selectedClassId);
 
+  const getStudentRosterIndex = (cls: Class | undefined, sub: Submission): number => {
+    if (!cls || !Array.isArray(cls.students)) return -1;
+    const byId = cls.students.findIndex((s) => s.id === sub.studentId);
+    if (byId !== -1) return byId;
+    const normalizedName = sub.studentName.trim().toLowerCase().replace(/\s+/g, " ");
+    return cls.students.findIndex(
+      (s) => s.name.trim().toLowerCase().replace(/\s+/g, " ") === normalizedName
+    );
+  };
+
   const sortedDisplaySubmissions = [...filteredSubmissions].sort((a, b) => {
-    // If a specific class is selected, sort by student order in that class
-    if (selectedClassId !== "all") {
-      const targetClass = classes.find(c => c.id === selectedClassId);
-      if (targetClass) {
-        const indexA = targetClass.students.findIndex(s => s.id === a.studentId);
-        const indexB = targetClass.students.findIndex(s => s.id === b.studentId);
-        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-      }
-    } else {
-      // If all classes are selected, sort by class name first, then student order in that class
-      const classA = classes.find(c => c.id === a.classId);
-      const classB = classes.find(c => c.id === b.classId);
+    const classA = classes.find((c) => c.id === (selectedClassId !== "all" ? selectedClassId : a.classId));
+    const classB = classes.find((c) => c.id === (selectedClassId !== "all" ? selectedClassId : b.classId));
+
+    // When showing all classes, sort by class name first (natural numeric order: 5/2 before 5/10)
+    if (selectedClassId === "all") {
       const classNameA = classA?.name || "";
       const classNameB = classB?.name || "";
-      
-      if (classNameA !== classNameB) return classNameA.localeCompare(classNameB);
-      
-      if (classA && classB && classA.id === classB.id) {
-        const indexA = classA.students.findIndex(s => s.id === a.studentId);
-        const indexB = classB.students.findIndex(s => s.id === b.studentId);
-        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+      if (classNameA !== classNameB) {
+        return classNameA.localeCompare(classNameB, "vi", { numeric: true });
       }
     }
-    // Fallback to name sorting if indices not found
-    return a.studentName.localeCompare(b.studentName);
+
+    const indexA = getStudentRosterIndex(classA, a);
+    const indexB = getStudentRosterIndex(classB, b);
+
+    if (indexA !== -1 && indexB !== -1) {
+      if (indexA !== indexB) return indexA - indexB;
+    } else if (indexA !== -1) {
+      return -1;
+    } else if (indexB !== -1) {
+      return 1;
+    }
+
+    // Fallback to Vietnamese name order only if student is not found in roster
+    return a.studentName.localeCompare(b.studentName, "vi");
   });
+
+  const getDisplayStt = (sub: Submission, fallbackIndex: number): number => {
+    if (selectedClassId !== "all") {
+      const targetClass = classes.find((c) => c.id === selectedClassId);
+      const rosterIdx = getStudentRosterIndex(targetClass, sub);
+      if (rosterIdx !== -1) return rosterIdx + 1;
+    }
+    return fallbackIndex + 1;
+  };
 
   // Stats calculation
   const averageScore = sortedDisplaySubmissions.length > 0 
@@ -379,11 +408,11 @@ export default function SubmissionViewer() {
               const cls = classes.find(c => c.id === sub.classId);
               return `
                 <tr>
-                  <td style="border: 1px solid #ddd; padding: 8px;">${index + 1}</td>
+                  <td style="border: 1px solid #ddd; padding: 8px;">${getDisplayStt(sub, index)}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${pdfSchoolName.trim() || sub.schoolName || "N/A"}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${sub.studentName}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${cls ? cls.name : "N/A"}</td>
-                  <td style="border: 1px solid #ddd; padding: 8px;">${Math.round(sub.score)}</td>
+                  <td style="border: 1px solid #ddd; padding: 8px;">${formatScore(sub.score)}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM HH:mm")}</td>
                 </tr>
               `;
@@ -416,7 +445,8 @@ export default function SubmissionViewer() {
     setLoading(true);
 
     try {
-      for (const sub of sortedDisplaySubmissions) {
+      for (let i = 0; i < sortedDisplaySubmissions.length; i++) {
+        const sub = sortedDisplaySubmissions[i];
         const studentName = sub.studentName;
         const className = classes.find((c) => c.id === sub.classId)?.name || "...";
         const content = buildSubmissionPDFHtml({
@@ -441,7 +471,8 @@ export default function SubmissionViewer() {
         };
 
         const blob = await html2pdf().set(opt).from(element).output("blob");
-        const fileName = `${studentName}_${className}.pdf`.replace(/\s+/g, "_");
+        const sttPrefix = String(getDisplayStt(sub, i)).padStart(2, "0");
+        const fileName = `${sttPrefix}_${studentName}_${className}.pdf`.replace(/\s+/g, "_");
         zip.file(fileName, blob);
       }
 
@@ -508,11 +539,11 @@ export default function SubmissionViewer() {
       const className = cls ? cls.name : "N/A";
       return new TableRow({
         children: [
-          new TableCell({ children: [new Paragraph({ text: (index + 1).toString() })] }),
+          new TableCell({ children: [new Paragraph({ text: getDisplayStt(sub, index).toString() })] }),
           new TableCell({ children: [new Paragraph({ text: pdfSchoolName.trim() || sub.schoolName || "N/A" })] }),
           new TableCell({ children: [new Paragraph({ text: sub.studentName })] }),
           new TableCell({ children: [new Paragraph({ text: className })] }),
-          new TableCell({ children: [new Paragraph({ text: Math.round(sub.score).toString() })] }),
+          new TableCell({ children: [new Paragraph({ text: formatScore(sub.score) })] }),
           new TableCell({ children: [new Paragraph({ text: format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM HH:mm") })] }),
         ],
       });
@@ -585,12 +616,12 @@ export default function SubmissionViewer() {
       : (classes.find(c => c.id === selectedClassId)?.name || "Lớp đã xóa");
 
     const data = sortedDisplaySubmissions.map((sub, index) => ({
-      "STT": index + 1,
+      "STT": getDisplayStt(sub, index),
       "Trường": pdfSchoolName.trim() || sub.schoolName || "N/A",
       "Học sinh": sub.studentName,
       "Lớp": classes.find(c => c.id === sub.classId)?.name || "N/A",
-      "Điểm số": Math.round(sub.score),
-      "Tổng điểm": parseFloat(selectedExam.questions.reduce((a, b) => a + b.points, 0).toFixed(2)),
+      "Điểm số": roundScore(sub.score),
+      "Tổng điểm": calculateExamTotalPoints(selectedExam),
       "Thời gian nộp": format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM/yyyy HH:mm")
     }));
 
@@ -698,66 +729,18 @@ export default function SubmissionViewer() {
     
     setIsSaving(true);
     try {
-      // Recalculate score based on adjusted answers
-      let rawScore = 0;
-      selectedExam.questions.forEach(q => {
-        const studentAnswer = editingAnswers[q.id];
-        
-        // Use manual grade if it exists for this question
-        if (editingManualGrades[q.id] !== undefined) {
-          rawScore += editingManualGrades[q.id];
-          return;
-        }
-
-        if (q.type === 'single_choice' || q.type === 'multiple_choice') {
-          if (JSON.stringify(studentAnswer) === JSON.stringify(q.correctAnswer)) {
-            rawScore += q.points;
-          }
-        } else if (q.type === 'matching') {
-          let allCorrect = true;
-          q.options?.forEach((opt, idx) => {
-            if (studentAnswer?.[opt] !== q.matchingOptions?.[idx]) {
-              allCorrect = false;
-            }
-          });
-          if (allCorrect && Object.keys(studentAnswer || {}).length === (q.options?.length || 0)) {
-            rawScore += q.points;
-          }
-        } else if (q.type === 'reorder') {
-          if (JSON.stringify(studentAnswer) === JSON.stringify(q.options)) {
-            rawScore += q.points;
-          }
-        } else if (q.type === 'drag_and_drop') {
-          let allCorrect = true;
-          Object.keys(q.correctAnswer || {}).forEach((key) => {
-            if (String(studentAnswer?.[key]).trim().toLowerCase() !== String(q.correctAnswer[key]).trim().toLowerCase()) {
-              allCorrect = false;
-            }
-          });
-          if (allCorrect) rawScore += q.points;
-        } else if (q.type === 'essay') {
-          // For essay, we might want to check if the teacher marked it as correct
-          // Since there's no "correctness" flag for essay yet, we'll assume exact match or teacher manually adjusted answer to match correctAnswer if they want to give points
-          if (String(studentAnswer).trim().toLowerCase() === String(q.correctAnswer).trim().toLowerCase()) {
-            rawScore += q.points;
-          }
-        }
-      });
-
-      // Normalize score to 10 if total points != 10
-      const totalPoints = selectedExam.questions.reduce((a, b) => a + b.points, 0);
-      let normalizedScore = rawScore;
-      if (totalPoints > 0 && totalPoints !== 10) {
-        normalizedScore = (rawScore / totalPoints) * 10;
-      }
-      
-      normalizedScore = Math.round(normalizedScore);
+      // Recalculate exact score based on question points (no scaling to 10)
+      const actualScore = calculateRawSubmissionScore(
+        selectedExam.questions,
+        editingAnswers,
+        editingManualGrades
+      );
 
       const submissionRef = doc(db, "submissions", selectedSubmission.id);
       await updateDoc(submissionRef, {
         answers: editingAnswers,
         manualGrades: editingManualGrades,
-        score: normalizedScore,
+        score: actualScore,
         feedback: editingFeedback,
         updatedAt: new Date()
       });
@@ -767,16 +750,71 @@ export default function SubmissionViewer() {
         ...selectedSubmission,
         answers: editingAnswers,
         manualGrades: editingManualGrades,
-        score: normalizedScore,
+        score: actualScore,
         feedback: editingFeedback
       };
       
       setSubmissions(prev => prev.map(s => s.id === selectedSubmission.id ? updatedSubmission : s));
       setSelectedSubmission(updatedSubmission);
       setIsEditing(false);
-      alert("Đã cập nhật bài làm và tính lại điểm thành công.");
+      showFeedbackNotice("Đã cập nhật bài làm và tính lại điểm thành công.", "success");
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `submissions/${selectedSubmission.id}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRecalculateDisplayedScores = async () => {
+    if (!selectedExam || sortedDisplaySubmissions.length === 0) return;
+
+    const updates = sortedDisplaySubmissions
+      .map((sub) => {
+        const actualScore = calculateRawSubmissionScore(
+          selectedExam.questions,
+          sub.answers,
+          sub.manualGrades
+        );
+        const exactStored = Math.round(Number(sub.score || 0) * 100) / 100;
+        return { id: sub.id, oldScore: exactStored, newScore: actualScore };
+      })
+      .filter((item) => item.oldScore !== item.newScore);
+
+    if (updates.length === 0) {
+      showFeedbackNotice("Tất cả điểm số đã khớp với tổng điểm thực tế.", "success");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const BATCH_LIMIT = 450;
+      const now = new Date();
+      for (let i = 0; i < updates.length; i += BATCH_LIMIT) {
+        const chunk = updates.slice(i, i + BATCH_LIMIT);
+        const batch = writeBatch(db);
+        chunk.forEach(({ id, newScore }) => {
+          batch.update(doc(db, "submissions", id), { score: newScore, updatedAt: now });
+        });
+        await batch.commit();
+      }
+
+      const scoreMap = new Map(updates.map((u) => [u.id, u.newScore]));
+      setSubmissions((prev) =>
+        prev.map((s) => (scoreMap.has(s.id) ? { ...s, score: scoreMap.get(s.id)! } : s))
+      );
+      if (selectedSubmission && scoreMap.has(selectedSubmission.id)) {
+        setSelectedSubmission({
+          ...selectedSubmission,
+          score: scoreMap.get(selectedSubmission.id)!,
+        });
+      }
+      showFeedbackNotice(
+        `Đã tính lại điểm đúng cho ${updates.length} bài làm theo thang điểm thực tế (${formatPoints(calculateExamTotalPoints(selectedExam))} điểm).`,
+        "success"
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, "submissions");
+      showFeedbackNotice("Không thể cập nhật lại điểm. Vui lòng thử lại.");
     } finally {
       setIsSaving(false);
     }
@@ -790,27 +828,174 @@ export default function SubmissionViewer() {
     setIsEditing(true);
   };
 
+  const showFeedbackNotice = (text: string, type: "success" | "error" = "error") => {
+    setAutoFeedbackNotice({ type, text });
+    window.setTimeout(() => {
+      setAutoFeedbackNotice((prev) => (prev?.text === text ? null : prev));
+    }, 4000);
+  };
+
   const generateAutoFeedback = () => {
     if (!selectedSubmission) return;
     const score = Number(selectedSubmission.score);
-    
+
     if (commentTemplates.length === 0) {
-      alert("Chưa có mẫu nhận xét nào được nạp. Vui lòng nạp dữ liệu mẫu nhận xét ở mục Quản lý mẫu nhận xét.");
+      showFeedbackNotice("Chưa có mẫu nhận xét nào. Vui lòng thêm mẫu ở mục Quản lý mẫu nhận xét tự động.");
       return;
     }
 
-    // Find the template where score is between minScore and maxScore (inclusive)
-    const template = commentTemplates.find(t => score >= t.minScore && score <= t.maxScore);
-    
-    if (template) {
-      setEditingFeedback(template.text);
+    // Find all templates where score is between minScore and maxScore (inclusive)
+    const matchingTemplates = commentTemplates.filter(t => score >= t.minScore && score <= t.maxScore);
+
+    if (matchingTemplates.length === 0) {
+      showFeedbackNotice(`Không tìm thấy mẫu nhận xét phù hợp với mức điểm ${score}.`);
+      return;
+    }
+
+    // Avoid picking the exact same comment twice in a row when multiple templates match
+    const candidates = matchingTemplates.length > 1
+      ? matchingTemplates.filter(t => t.text !== editingFeedback)
+      : matchingTemplates;
+    const pool = candidates.length > 0 ? candidates : matchingTemplates;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+    setEditingFeedback(chosen.text);
+  };
+
+  const runBulkAutoFeedback = async (overwriteExisting: boolean) => {
+    setShowBulkCommentConfirm(false);
+    if (sortedDisplaySubmissions.length === 0) return;
+
+    if (commentTemplates.length === 0) {
+      showFeedbackNotice("Chưa có mẫu nhận xét nào. Vui lòng thêm mẫu ở mục Quản lý mẫu nhận xét tự động.");
+      return;
+    }
+
+    const shuffle = <T,>(arr: T[]): T[] => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    // Draw randomly from a shuffled bag per matching template set so comments stay balanced & varied
+    const bagMap = new Map<string, string[]>();
+    const lastPickedMap = new Map<string, string>();
+    const drawComment = (matching: CommentTemplate[]): string => {
+      const uniqueTexts = Array.from(new Set(matching.map((t) => t.text.trim()).filter(Boolean)));
+      const key = uniqueTexts.slice().sort().join("||");
+      let bag = bagMap.get(key) || [];
+      if (bag.length === 0) {
+        bag = shuffle(uniqueTexts);
+        const last = lastPickedMap.get(key);
+        if (bag.length > 1 && last && bag[0] === last) {
+          const swapIdx = 1 + Math.floor(Math.random() * (bag.length - 1));
+          [bag[0], bag[swapIdx]] = [bag[swapIdx], bag[0]];
+        }
+      }
+      const next = bag.shift()!;
+      bagMap.set(key, bag);
+      lastPickedMap.set(key, next);
+      return next;
+    };
+
+    const updates: { id: string; feedback: string }[] = [];
+    let skippedExisting = 0;
+    let unmatchedCount = 0;
+
+    sortedDisplaySubmissions.forEach((sub) => {
+      if (!overwriteExisting && sub.feedback && sub.feedback.trim().length > 0) {
+        skippedExisting += 1;
+        return;
+      }
+      const score = Number(sub.score);
+      const matching = commentTemplates.filter((t) => score >= t.minScore && score <= t.maxScore);
+      if (matching.length === 0) {
+        unmatchedCount += 1;
+        return;
+      }
+      updates.push({ id: sub.id, feedback: drawComment(matching) });
+    });
+
+    if (updates.length === 0) {
+      if (unmatchedCount > 0) {
+        showFeedbackNotice(`Không có bài làm nào khớp với khung điểm trong mẫu nhận xét (${unmatchedCount} bài chưa khớp).`);
+      } else {
+        showFeedbackNotice("Tất cả bài làm đang hiển thị đều đã có nhận xét.", "success");
+      }
+      return;
+    }
+
+    setIsBulkCommenting(true);
+    try {
+      const BATCH_LIMIT = 450;
+      const now = new Date();
+      for (let i = 0; i < updates.length; i += BATCH_LIMIT) {
+        const chunk = updates.slice(i, i + BATCH_LIMIT);
+        const batch = writeBatch(db);
+        chunk.forEach(({ id, feedback }) => {
+          batch.update(doc(db, "submissions", id), { feedback, updatedAt: now });
+        });
+        await batch.commit();
+      }
+
+      const updateMap = new Map(updates.map((u) => [u.id, u.feedback]));
+      setSubmissions((prev) =>
+        prev.map((s) => (updateMap.has(s.id) ? { ...s, feedback: updateMap.get(s.id) } : s))
+      );
+      if (selectedSubmission && updateMap.has(selectedSubmission.id)) {
+        const nextFeedback = updateMap.get(selectedSubmission.id)!;
+        setSelectedSubmission({ ...selectedSubmission, feedback: nextFeedback });
+        setEditingFeedback(nextFeedback);
+      }
+
+      const targetLabel =
+        selectedClassId === "all"
+          ? "tất cả lớp đang chọn"
+          : classes.find((c) => c.id === selectedClassId)?.name || "lớp đang chọn";
+      const extras: string[] = [];
+      if (skippedExisting > 0) extras.push(`giữ nguyên ${skippedExisting} bài đã có`);
+      if (unmatchedCount > 0) extras.push(`${unmatchedCount} bài không khớp khung điểm`);
+      showFeedbackNotice(
+        `Đã tự động nhận xét ${updates.length} bài của ${targetLabel}${extras.length ? ` (${extras.join(", ")})` : ""}.`,
+        "success"
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, "submissions");
+      showFeedbackNotice("Không thể lưu nhận xét tự động. Vui lòng thử lại.");
+    } finally {
+      setIsBulkCommenting(false);
+    }
+  };
+
+  const handleBulkAutoFeedbackClick = () => {
+    if (sortedDisplaySubmissions.length === 0) return;
+    if (commentTemplates.length === 0) {
+      showFeedbackNotice("Chưa có mẫu nhận xét nào. Vui lòng thêm mẫu ở mục Quản lý mẫu nhận xét tự động.");
+      return;
+    }
+    const hasExisting = sortedDisplaySubmissions.some((s) => s.feedback && s.feedback.trim().length > 0);
+    if (hasExisting) {
+      setShowBulkCommentConfirm(true);
     } else {
-      alert(`Không tìm thấy mẫu nhận xét phù hợp với mức điểm ${score}. Vui lòng kiểm tra lại khung điểm trong các mẫu nhận xét.`);
+      void runBulkAutoFeedback(true);
     }
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-700">
+      {autoFeedbackNotice && (
+        <div
+          className={cn(
+            "fixed top-5 left-1/2 -translate-x-1/2 z-[10000] px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-xl max-w-md text-center",
+            autoFeedbackNotice.type === "success" ? "bg-emerald-600" : "bg-rose-600"
+          )}
+        >
+          {autoFeedbackNotice.text}
+        </div>
+      )}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div className="flex flex-col">
           <h2 className="text-2xl font-serif text-[#2A2D24] italic">Báo cáo & Kết quả</h2>
@@ -1252,7 +1437,27 @@ export default function SubmissionViewer() {
                       })}
                     </select>
 
-                    <div className="flex items-center gap-1.5 border-l border-slate-100 pl-2">
+                    <div className="flex flex-wrap items-center gap-1.5 border-l border-slate-100 pl-2">
+                      <button
+                        type="button"
+                        onClick={handleBulkAutoFeedbackClick}
+                        disabled={sortedDisplaySubmissions.length === 0 || isBulkCommenting || isSaving}
+                        className="bg-violet-600 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-violet-700 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
+                        title="Tự động chọn ngẫu nhiên nhận xét phù hợp với điểm cho cả lớp đang hiển thị"
+                      >
+                        <Sparkles size={12} />
+                        {isBulkCommenting ? "ĐANG NHẬN XÉT..." : "TỰ ĐỘNG NHẬN XÉT"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowBulkPracticeModal(true)}
+                        disabled={!selectedExam || sortedDisplaySubmissions.length === 0 || isSaving}
+                        className="bg-amber-600 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-amber-700 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
+                        title="Nhập điểm thực hành / tự luận cho nhiều học sinh cùng lúc"
+                      >
+                        <Edit3 size={12} />
+                        NHẬP ĐIỂM THỰC HÀNH
+                      </button>
                       <button
                         onClick={exportAllDetailedPDFs}
                         disabled={sortedDisplaySubmissions.length === 0}
@@ -1304,10 +1509,37 @@ export default function SubmissionViewer() {
                     </div>
                   </div>
                 </div>
+                {(() => {
+                  if (!selectedExam || sortedDisplaySubmissions.length === 0) return null;
+                  const examTotal = calculateExamTotalPoints(selectedExam);
+                  const mismatchCount = sortedDisplaySubmissions.filter(
+                    (sub) =>
+                      Math.round(Number(sub.score || 0) * 100) / 100 !==
+                      calculateRawSubmissionScore(selectedExam.questions, sub.answers, sub.manualGrades)
+                  ).length;
+                  if (mismatchCount === 0) return null;
+                  return (
+                    <div className="px-6 py-2.5 bg-amber-50 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-amber-800">
+                        Phát hiện <span className="font-black">{mismatchCount}</span> bài làm đang lưu điểm cũ chưa khớp với thang điểm thực tế ({formatPoints(examTotal)} điểm, làm tròn số nguyên).
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void handleRecalculateDisplayedScores()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-amber-700 transition-colors disabled:opacity-50"
+                      >
+                        <RotateCcw size={12} />
+                        {isSaving ? "Đang tính lại..." : "Tính lại điểm đúng"}
+                      </button>
+                    </div>
+                  );
+                })()}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 text-slate-600 border-b border-slate-100">
+                        <th className="px-4 py-3 font-black text-[9px] uppercase tracking-widest opacity-80 text-center w-12">STT</th>
                         <th className="px-6 py-3 font-black text-[9px] uppercase tracking-widest opacity-80">Học sinh</th>
                         <th className="px-6 py-3 font-black text-[9px] uppercase tracking-widest opacity-80">Lớp</th>
                         <th className="px-6 py-3 font-black text-[9px] uppercase tracking-widest opacity-80">Điểm</th>
@@ -1318,15 +1550,26 @@ export default function SubmissionViewer() {
                     <tbody>
                       {sortedDisplaySubmissions.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-6 py-12 text-center text-[#9A9A8C] text-xs italic bg-slate-50/50">Chưa có bài nộp.</td>
+                          <td colSpan={6} className="px-6 py-12 text-center text-[#9A9A8C] text-xs italic bg-slate-50/50">Chưa có bài nộp.</td>
                         </tr>
                       ) : (
-                        sortedDisplaySubmissions.map((sub) => (
+                        sortedDisplaySubmissions.map((sub, index) => (
                           <tr key={sub.id} className="border-b border-slate-50 hover:bg-blue-50/20 transition-colors group">
+                            <td className="px-4 py-3.5 text-center text-[11px] font-black text-slate-500 tabular-nums">
+                              {getDisplayStt(sub, index)}
+                            </td>
                             <td className="px-6 py-3.5">
                               <div className="font-bold text-slate-800 text-xs">
                                 {sub.studentName}
                               </div>
+                              {sub.feedback && sub.feedback.trim() && (
+                                <p
+                                  className="text-[10px] text-slate-400 italic truncate max-w-[260px] mt-0.5"
+                                  title={sub.feedback}
+                                >
+                                  {sub.feedback}
+                                </p>
+                              )}
                             </td>
                             <td className="px-6 py-3.5">
                               <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
@@ -1334,12 +1577,18 @@ export default function SubmissionViewer() {
                               </span>
                             </td>
                             <td className="px-6 py-3.5">
-                              <span className={cn(
-                                "px-2 py-0.5 rounded-full text-[10px] font-bold",
-                                sub.score >= 8 ? "bg-emerald-100 text-emerald-700" : sub.score >= 5 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
-                              )}>
-                                {Math.round(sub.score)}
-                              </span>
+                              {(() => {
+                                const examTotal = calculateExamTotalPoints(selectedExam);
+                                const ratio = examTotal > 0 ? Number(sub.score) / examTotal : 0;
+                                return (
+                                  <span className={cn(
+                                    "px-2 py-0.5 rounded-full text-[10px] font-bold",
+                                    ratio >= 0.8 ? "bg-emerald-100 text-emerald-700" : ratio >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
+                                  )}>
+                                    {formatScore(sub.score)}{examTotal > 0 && examTotal !== 10 ? ` / ${formatPoints(examTotal)}` : ""}
+                                  </span>
+                                );
+                              })()}
                             </td>
                             <td className="px-6 py-3.5 text-slate-400 text-[10px]">
                               {format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM HH:mm")}
@@ -1380,6 +1629,100 @@ export default function SubmissionViewer() {
         </div>
       </div>
 
+
+      {/* Bulk Auto-Comment Confirmation Modal */}
+      {showBulkCommentConfirm && (() => {
+        const total = sortedDisplaySubmissions.length;
+        const alreadyCount = sortedDisplaySubmissions.filter((s) => s.feedback && s.feedback.trim().length > 0).length;
+        const emptyCount = total - alreadyCount;
+        const targetName =
+          selectedClassId === "all"
+            ? "tất cả lớp đang hiển thị"
+            : classes.find((c) => c.id === selectedClassId)?.name || "lớp đang chọn";
+        return (
+          <div className="fixed inset-0 z-[9995] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl max-w-md w-full p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                  <Sparkles size={20} />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-serif text-base font-black text-slate-900">
+                    Tự động nhận xét cho {targetName}
+                  </h3>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Hiện có <span className="font-bold text-slate-800">{alreadyCount}/{total}</span> bài làm đã có nhận xét. Bạn muốn áp dụng như thế nào?
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {emptyCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={isBulkCommenting}
+                    onClick={() => void runBulkAutoFeedback(false)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700 transition-colors disabled:opacity-50"
+                  >
+                    Chỉ nhận xét {emptyCount} bài chưa có nhận xét
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isBulkCommenting}
+                  onClick={() => void runBulkAutoFeedback(true)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  Ghi đè ngẫu nhiên cho cả {total} bài làm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkCommentConfirm(false)}
+                  className="w-full py-2 px-4 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Bulk Practice Grade Entry Modal */}
+      {showBulkPracticeModal && selectedExam && (
+        <BulkPracticeGradeModal
+          exam={selectedExam}
+          submissions={sortedDisplaySubmissions}
+          classes={classes}
+          targetLabel={
+            selectedClassId === "all"
+              ? "Tất cả lớp"
+              : classes.find((c) => c.id === selectedClassId)?.name || "Lớp đã chọn"
+          }
+          onClose={() => setShowBulkPracticeModal(false)}
+          onSaved={(updates, modeLabel) => {
+            const updateMap = new Map(updates.map((u) => [u.id, u]));
+            setSubmissions((prev) =>
+              prev.map((s) => {
+                const u = updateMap.get(s.id);
+                return u ? { ...s, manualGrades: u.manualGrades, score: u.score } : s;
+              })
+            );
+            if (selectedSubmission && updateMap.has(selectedSubmission.id)) {
+              const u = updateMap.get(selectedSubmission.id)!;
+              setSelectedSubmission({
+                ...selectedSubmission,
+                manualGrades: u.manualGrades,
+                score: u.score,
+              });
+            }
+            setShowBulkPracticeModal(false);
+            showFeedbackNotice(
+              `Đã lưu ${modeLabel} và cập nhật tổng điểm cho ${updates.length} học sinh.`,
+              "success"
+            );
+          }}
+        />
+      )}
 
       {/* Submission Detail Modal */}
       {selectedSubmission && (

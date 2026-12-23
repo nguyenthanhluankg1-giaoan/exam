@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import { Class, Exam, Submission } from "../types";
 import { cn } from "../lib/utils";
-import { evaluateQuestion, getOptionCorrectState } from "../lib/submissionExport";
+import {
+  calculateExamTotalPoints,
+  evaluateQuestion,
+  formatPoints,
+  formatScore,
+  getOptionCorrectState,
+} from "../lib/submissionExport";
 
 interface SubmissionReviewModalProps {
   selectedSubmission: Submission;
@@ -818,9 +824,11 @@ export default function SubmissionReviewModal({
               </span>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-serif font-black text-slate-900 italic leading-none">
-                  {Math.round(selectedSubmission.score)}
+                  {formatScore(selectedSubmission.score)}
                 </span>
-                <span className="text-xs font-bold text-slate-400">/ 10</span>
+                <span className="text-xs font-bold text-slate-400">
+                  / {formatPoints(calculateExamTotalPoints(selectedExam) || 10)}
+                </span>
               </div>
             </div>
             <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-slate-200 text-xs font-bold text-slate-500">

@@ -1,13 +1,53 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { collection, query, getDocs, doc, getDoc, addDoc, Timestamp, where } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../lib/firebase";
 import { Class, Exam, Student, Submission, Question } from "../types";
-import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles } from "lucide-react";
+import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { motion } from "motion/react";
 import { cn } from "../lib/utils";
 
-export default function StudentPortal() {
+const isFullscreenActive = (): boolean => {
+  if (typeof document === "undefined") return false;
+  const docAny = document as Document & { webkitFullscreenElement?: Element | null };
+  return Boolean(document.fullscreenElement || docAny.webkitFullscreenElement);
+};
+
+const enterFullscreen = async (): Promise<boolean> => {
+  if (typeof document === "undefined") return false;
+  if (isFullscreenActive()) return true;
+  const elem = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  try {
+    if (typeof elem.requestFullscreen === "function") {
+      await elem.requestFullscreen();
+      return true;
+    }
+    if (typeof elem.webkitRequestFullscreen === "function") {
+      await elem.webkitRequestFullscreen();
+      return true;
+    }
+  } catch {
+    // Fullscreen can be rejected by browser policies or restricted iframes
+  }
+  return isFullscreenActive();
+};
+
+const exitFullscreen = async (): Promise<void> => {
+  if (typeof document === "undefined") return;
+  if (!isFullscreenActive()) return;
+  const docAny = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+  try {
+    if (typeof document.exitFullscreen === "function") {
+      await document.exitFullscreen();
+    } else if (typeof docAny.webkitExitFullscreen === "function") {
+      await docAny.webkitExitFullscreen();
+    }
+  } catch {
+    // Ignore errors when exiting fullscreen
+  }
+};
+
+export default function StudentPortal({ onExamActiveChange }: { onExamActiveChange?: (active: boolean) => void }) {
   const [classes, setClasses] = useState<Class[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
@@ -19,6 +59,16 @@ export default function StudentPortal() {
 
   const [classCode, setClassCode] = useState("");
   const [classError, setClassError] = useState("");
+
+  useEffect(() => {
+    onExamActiveChange?.(Boolean(activeExam));
+  }, [activeExam, onExamActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onExamActiveChange?.(false);
+    };
+  }, [onExamActiveChange]);
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,33 +167,38 @@ export default function StudentPortal() {
 
   const handleStartExam = async (exam: Exam) => {
     if (!selectedStudent || !selectedClass) return;
-    
+
+    // Trigger fullscreen synchronously inside the user click gesture
+    const fullscreenPromise = enterFullscreen();
+
     setLoading(true);
     setExamError(null);
-    
+
     const alreadySubmitted = await checkIfAlreadySubmitted(exam.id, selectedStudent.id, selectedClass.id);
-    
+
     if (alreadySubmitted) {
+      await fullscreenPromise;
+      await exitFullscreen();
       setExamError(`Học sinh "${selectedStudent.name}" đã hoàn thành bài thi này trước đó. Mỗi học sinh chỉ được nộp bài 1 lần.`);
       setLoading(false);
       return;
     }
-    
+
+    await fullscreenPromise;
     setActiveExam(exam);
     setLoading(false);
   };
 
   if (activeExam && selectedStudent && selectedClass) {
     return (
-      <ExamTaker 
-        exam={activeExam} 
-        student={selectedStudent} 
+      <ExamTaker
+        exam={activeExam}
+        student={selectedStudent}
         classId={selectedClass.id}
         onComplete={() => {
           setActiveExam(null);
           setSubmitted(true);
-        }} 
-        onCancel={() => setActiveExam(null)}
+        }}
       />
     );
   }
@@ -376,19 +431,98 @@ export default function StudentPortal() {
   );
 }
 
-function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exam, student: Student, classId: string, onComplete: () => void, onCancel: () => void }) {
+function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student: Student, classId: string, onComplete: () => void }) {
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [processedQuestions, setProcessedQuestions] = useState<(Question & { shuffledOptions?: { text: string, originalIndex: number }[] })[]>([]);
   const [timeLeft, setTimeLeft] = useState<number | null>(exam.duration ? exam.duration * 60 : null);
-  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const [isFullscreenLocked, setIsFullscreenLocked] = useState(false);
+  const [exitAttempts, setExitAttempts] = useState(0);
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const wasFullscreenRef = useRef(false);
+  const hasFinishedRef = useRef(false);
+  const isSubmittingRef = useRef(false);
+
+  const handleReenterFullscreen = useCallback(async () => {
+    const ok = await enterFullscreen();
+    if (ok) {
+      wasFullscreenRef.current = true;
+      setIsFullscreenLocked(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isFullscreenActive()) {
+      wasFullscreenRef.current = true;
+    } else {
+      void enterFullscreen().then((ok) => {
+        if (ok) {
+          wasFullscreenRef.current = true;
+          setIsFullscreenLocked(false);
+        }
+      });
+    }
+
+    const handleFullscreenChange = () => {
+      if (isFullscreenActive()) {
+        wasFullscreenRef.current = true;
+        setIsFullscreenLocked(false);
+      } else if (wasFullscreenRef.current && !hasFinishedRef.current) {
+        setExitAttempts((prev) => prev + 1);
+        setIsFullscreenLocked(true);
+      }
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasFinishedRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    const handlePopState = () => {
+      if (hasFinishedRef.current) return;
+      window.history.pushState({ examLock: true }, "", window.location.href);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (hasFinishedRef.current) return;
+      const key = e.key.toLowerCase();
+      const isReload = key === "f5" || ((e.ctrlKey || e.metaKey) && key === "r");
+      const isCloseTab = (e.ctrlKey || e.metaKey) && key === "w";
+      const isNav = e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight");
+      const isFullscreenKey = e.key === "F11" || e.key === "Escape";
+
+      if (isReload || isCloseTab || isNav || isFullscreenKey) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    window.history.pushState({ examLock: true }, "", window.location.href);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange as EventListener);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("keydown", handleKeyDown, true);
+
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange as EventListener);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (timeLeft === null) return;
-    
+
     if (timeLeft <= 0) {
-      handleSubmit();
+      if (!isSubmittingRef.current && !hasFinishedRef.current) {
+        void handleSubmit();
+      }
       return;
     }
 
@@ -506,11 +640,9 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
   const confirmAndSubmit = () => {
     const unansweredCount = processedQuestions.length - answeredCount;
     if (unansweredCount > 0) {
-      if (window.confirm(`Bạn còn ${unansweredCount} câu chưa trả lời. Bạn có chắc chắn muốn nộp bài không?`)) {
-        handleSubmit();
-      }
+      setShowSubmitConfirm(true);
     } else {
-      handleSubmit();
+      void handleSubmit();
     }
   };
 
@@ -533,6 +665,11 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
   };
 
   const handleSubmit = async () => {
+    if (isSubmittingRef.current || hasFinishedRef.current) return;
+    isSubmittingRef.current = true;
+    hasFinishedRef.current = true;
+    setShowSubmitConfirm(false);
+    setIsFullscreenLocked(false);
     setIsSubmitting(true);
     const path = "submissions";
     try {
@@ -586,10 +723,13 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
         score: finalScore,
         submittedAt: Timestamp.now(),
       });
+      await exitFullscreen();
       onComplete();
     } catch (error) {
+      hasFinishedRef.current = false;
       handleFirestoreError(error, OperationType.WRITE, path);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -626,13 +766,10 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
             </div>
           </div>
         </div>
-        <button 
-          id="btn-exit-exam"
-          onClick={onCancel} 
-          className="shrink-0 text-slate-500 hover:text-rose-600 transition-all text-[10px] font-black uppercase tracking-widest border border-slate-200 px-4 py-2 rounded-full hover:bg-rose-50 hover:border-rose-200 shadow-sm"
-        >
-          Thoát
-        </button>
+        <div className="shrink-0 hidden sm:inline-flex items-center gap-1.5 text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider">
+          <Lock size={12} />
+          Đang khóa màn hình thi
+        </div>
       </header>
 
       {/* Progress */}
@@ -1097,6 +1234,70 @@ function ExamTaker({ exam, student, classId, onComplete, onCancel }: { exam: Exa
           </div>
         </aside>
       </div>
+
+      {/* In-app Submit Confirmation Modal (avoids native confirm breaking fullscreen) */}
+      {showSubmitConfirm && (
+        <div className="fixed inset-0 z-[9990] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Send size={22} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-serif text-lg font-black text-slate-900">Xác nhận nộp bài</h3>
+              <p className="text-slate-500 text-sm font-medium leading-relaxed">
+                Bạn còn <span className="font-black text-rose-600">{processedQuestions.length - answeredCount}</span> câu chưa trả lời. Bạn có chắc chắn muốn nộp bài không?
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSubmitConfirm(false)}
+                className="py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-black uppercase tracking-wider hover:bg-slate-50 transition-all"
+              >
+                Làm tiếp
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                disabled={isSubmitting}
+                className="py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-wider hover:bg-blue-600 transition-all disabled:opacity-50"
+              >
+                {isSubmitting ? "Đang gửi..." : "Nộp bài"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Blocking Fullscreen Exit Warning Overlay */}
+      {isFullscreenLocked && (
+        <div className="fixed inset-0 z-[9999] bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 text-center space-y-5 border border-rose-100">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-sm">
+              <ShieldAlert size={30} />
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-serif text-xl font-black text-slate-900">
+                Bạn đã thoát chế độ toàn màn hình
+              </h3>
+              <p className="text-slate-500 text-sm font-medium leading-relaxed">
+                Bạn không được phép thoát khỏi màn hình thi cho đến khi <span className="font-bold text-slate-800">nộp bài</span> hoặc <span className="font-bold text-slate-800">hết thời gian làm bài</span>.
+              </p>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-black uppercase tracking-wider mt-1">
+                Số lần thoát: {exitAttempts}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleReenterFullscreen()}
+              className="w-full bg-blue-600 text-white py-3.5 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25 active:scale-95"
+            >
+              <Maximize2 size={16} />
+              Quay lại chế độ toàn màn hình
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

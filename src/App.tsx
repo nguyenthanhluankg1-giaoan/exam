@@ -18,6 +18,7 @@ export default function App() {
   const { formattedDate, formattedTime } = useDateTime();
 
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isTakingExam, setIsTakingExam] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -92,13 +93,18 @@ export default function App() {
   if (role === "student") {
     return (
       <div className="relative">
-        <button 
-          onClick={() => setRole("landing")}
-          className="fixed top-6 left-6 z-50 bg-white/80 backdrop-blur p-2 rounded-full shadow-md text-slate-400 hover:text-indigo-600 transition-all"
-        >
-          <ArrowRight className="rotate-180" size={24} />
-        </button>
-        <StudentPortal />
+        {!isTakingExam && (
+          <button
+            onClick={() => {
+              setIsTakingExam(false);
+              setRole("landing");
+            }}
+            className="fixed top-6 left-6 z-50 bg-white/80 backdrop-blur p-2 rounded-full shadow-md text-slate-400 hover:text-indigo-600 transition-all"
+          >
+            <ArrowRight className="rotate-180" size={24} />
+          </button>
+        )}
+        <StudentPortal onExamActiveChange={setIsTakingExam} />
       </div>
     );
   }

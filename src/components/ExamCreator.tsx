@@ -5,7 +5,7 @@ import { Class, Question, QuestionType, Exam } from "../types";
 import { Plus, Trash2, Save, Sparkles, AlertCircle, ChevronDown, ChevronUp, FilePlus, Pencil, CheckCircle2, Eye, X, ArrowRight, GripVertical, Calendar, Upload, FileText } from "lucide-react";
 import { motion } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
-import { cn } from "../lib/utils";
+import { cn, shuffleReorderItems } from "../lib/utils";
 import { useAcademicYear } from "../lib/AcademicYearContext";
 import { parseDocxExamFile, ParsedDocxQuestion } from "../lib/docxExamParser";
 import DocxImportModal from "./DocxImportModal";
@@ -384,33 +384,7 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
     const map: Record<string, string[]> = {};
     questions.forEach((q) => {
       if (q.type !== "reorder" || !q.options || q.options.length === 0) return;
-      const items = [...q.options];
-      const hasDistinct = new Set(items).size > 1;
-      if (!hasDistinct || items.length < 2) {
-        map[q.id] = items;
-        return;
-      }
-      const shuffleOnce = (arr: string[]) => {
-        const copy = [...arr];
-        for (let i = copy.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [copy[i], copy[j]] = [copy[j], copy[i]];
-        }
-        return copy;
-      };
-      let shuffled = shuffleOnce(items);
-      let attempts = 0;
-      while (attempts < 10 && shuffled.every((v, idx) => v === items[idx])) {
-        shuffled = shuffleOnce(items);
-        attempts += 1;
-      }
-      if (shuffled.every((v, idx) => v === items[idx])) {
-        const firstDiff = shuffled.findIndex((v) => v !== shuffled[0]);
-        if (firstDiff > 0) {
-          [shuffled[0], shuffled[firstDiff]] = [shuffled[firstDiff], shuffled[0]];
-        }
-      }
-      map[q.id] = shuffled;
+      map[q.id] = shuffleReorderItems(q.options);
     });
     return map;
   };
@@ -489,6 +463,9 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
       setDuration("");
       setQuestions([]);
     }
+    setShuffledPreviewReorder({});
+    setTestAnswers({});
+    setTestScore(null);
   }, [initialExam]);
 
   const addQuestion = (type: QuestionType, section?: "MCQ" | "ESSAY") => {
@@ -997,7 +974,10 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
             </div>
           )}
           <button
-            onClick={() => setShowPreview(true)}
+            onClick={() => {
+              setShuffledPreviewReorder(buildShuffledReorderMap());
+              setShowPreview(true);
+            }}
             className="flex items-center gap-2 bg-white border-2 border-slate-100 text-slate-600 px-5 py-2.5 rounded-xl hover:border-blue-500 hover:text-blue-500 transition-all font-bold text-sm"
           >
             <Eye size={18} />

@@ -5,7 +5,7 @@ import { Class, Exam, Student, Submission, Question } from "../types";
 import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { motion } from "motion/react";
-import { cn } from "../lib/utils";
+import { cn, shuffleReorderItems } from "../lib/utils";
 import { calculateRawSubmissionScore } from "../lib/submissionExport";
 
 const isFullscreenActive = (): boolean => {
@@ -565,32 +565,13 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
     // Essay questions are NEVER shuffled and ALWAYS placed at the very end
     const qs = [...shuffledNonEssay, ...essayQuestions];
 
-    const shuffleDifferent = (items: string[]): string[] => {
-      if (items.length < 2) return [...items];
-      const hasDistinct = new Set(items).size > 1;
-      if (!hasDistinct) return [...items];
-      let shuffled = shuffleArray(items);
-      let attempts = 0;
-      while (attempts < 10 && shuffled.every((val, idx) => val === items[idx])) {
-        shuffled = shuffleArray(items);
-        attempts += 1;
-      }
-      if (shuffled.every((val, idx) => val === items[idx])) {
-        const firstDiffIdx = shuffled.findIndex((val) => val !== shuffled[0]);
-        if (firstDiffIdx > 0) {
-          [shuffled[0], shuffled[firstDiffIdx]] = [shuffled[firstDiffIdx], shuffled[0]];
-        }
-      }
-      return shuffled;
-    };
-
     const processed = qs.map(q => {
       if ((q.type === 'single_choice' || q.type === 'multiple_choice') && q.options && exam.shuffle) {
         const mappedOptions = q.options.map((opt, idx) => ({ text: opt, originalIndex: idx }));
         return { ...q, shuffledOptions: shuffleArray(mappedOptions) };
       }
       if (q.type === 'reorder' && q.options && q.options.length > 0) {
-        return { ...q, shuffledReorderOptions: shuffleDifferent(q.options) };
+        return { ...q, shuffledReorderOptions: shuffleReorderItems(q.options) };
       }
       return q;
     });

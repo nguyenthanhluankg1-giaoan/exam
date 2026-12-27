@@ -436,7 +436,7 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [processedQuestions, setProcessedQuestions] = useState<(Question & { shuffledOptions?: { text: string, originalIndex: number }[] })[]>([]);
+  const [processedQuestions, setProcessedQuestions] = useState<(Question & { shuffledOptions?: { text: string, originalIndex: number }[], shuffledReorderOptions?: string[] })[]>([]);
   const [timeLeft, setTimeLeft] = useState<number | null>(exam.duration ? exam.duration * 60 : null);
   const [isFullscreenLocked, setIsFullscreenLocked] = useState(false);
   const [exitAttempts, setExitAttempts] = useState(0);
@@ -565,10 +565,32 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
     // Essay questions are NEVER shuffled and ALWAYS placed at the very end
     const qs = [...shuffledNonEssay, ...essayQuestions];
 
+    const shuffleDifferent = (items: string[]): string[] => {
+      if (items.length < 2) return [...items];
+      const hasDistinct = new Set(items).size > 1;
+      if (!hasDistinct) return [...items];
+      let shuffled = shuffleArray(items);
+      let attempts = 0;
+      while (attempts < 10 && shuffled.every((val, idx) => val === items[idx])) {
+        shuffled = shuffleArray(items);
+        attempts += 1;
+      }
+      if (shuffled.every((val, idx) => val === items[idx])) {
+        const firstDiffIdx = shuffled.findIndex((val) => val !== shuffled[0]);
+        if (firstDiffIdx > 0) {
+          [shuffled[0], shuffled[firstDiffIdx]] = [shuffled[firstDiffIdx], shuffled[0]];
+        }
+      }
+      return shuffled;
+    };
+
     const processed = qs.map(q => {
       if ((q.type === 'single_choice' || q.type === 'multiple_choice') && q.options && exam.shuffle) {
         const mappedOptions = q.options.map((opt, idx) => ({ text: opt, originalIndex: idx }));
         return { ...q, shuffledOptions: shuffleArray(mappedOptions) };
+      }
+      if (q.type === 'reorder' && q.options && q.options.length > 0) {
+        return { ...q, shuffledReorderOptions: shuffleDifferent(q.options) };
       }
       return q;
     });
@@ -655,10 +677,10 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
     );
   }
 
-  const onDragEnd = (question: Question, result: DropResult) => {
+  const onDragEnd = (question: Question & { shuffledReorderOptions?: string[] }, result: DropResult) => {
     if (!result.destination) return;
 
-    const current = answers[question.id] || question.options || [];
+    const current = answers[question.id] || question.shuffledReorderOptions || question.options || [];
     const next = Array.from(current);
     const [reorderedItem] = next.splice(result.source.index, 1);
     next.splice(result.destination.index, 0, reorderedItem);
@@ -962,7 +984,7 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
                                 ref={provided.innerRef}
                                 className="space-y-2.5"
                               >
-                                {(answers[question.id] || question.options || []).map((opt: string, i: number) => {
+                                {(answers[question.id] || question.shuffledReorderOptions || question.options || []).map((opt: string, i: number) => {
                                   const DraggableAny = Draggable as any;
                                   return (
                                     <DraggableAny key={`${question.id}-dr-item-${i}`} draggableId={`${question.id}-dr-item-${i}`} index={i}>

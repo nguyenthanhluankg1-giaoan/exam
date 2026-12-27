@@ -456,7 +456,7 @@ export function buildSubmissionPDFHtml({
 
   let questionsHtml = "";
   if (mcqQuestions.length > 0 && essayQuestions.length > 0) {
-    questionsHtml += `<p style="margin: 8px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2px;">I. TRẮC NGHIỆM</p>`;
+    questionsHtml += `<p style="margin: 8px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000;">I. TRẮC NGHIỆM</p>`;
     questionsHtml += mcqQuestions
       .map((q) => {
         const idx = exam.questions.findIndex((item) => item.id === q.id);
@@ -464,7 +464,7 @@ export function buildSubmissionPDFHtml({
       })
       .join("");
 
-    questionsHtml += `<p style="margin: 10px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2px;">II. TỰ LUẬN & THỰC HÀNH</p>`;
+    questionsHtml += `<p style="margin: 10px 0 4px 0; font-size: ${pdfFontSizeBase}pt; font-weight: bold; color: #000000;">II. TỰ LUẬN & THỰC HÀNH</p>`;
     questionsHtml += essayQuestions
       .map((q) => {
         const idx = exam.questions.findIndex((item) => item.id === q.id);

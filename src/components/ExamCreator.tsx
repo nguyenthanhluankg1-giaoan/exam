@@ -378,6 +378,42 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
   const [previewMode, setPreviewMode] = useState<"view" | "test">("view");
   const [testAnswers, setTestAnswers] = useState<Record<string, any>>({});
   const [testScore, setTestScore] = useState<number | null>(null);
+  const [shuffledPreviewReorder, setShuffledPreviewReorder] = useState<Record<string, string[]>>({});
+
+  const buildShuffledReorderMap = () => {
+    const map: Record<string, string[]> = {};
+    questions.forEach((q) => {
+      if (q.type !== "reorder" || !q.options || q.options.length === 0) return;
+      const items = [...q.options];
+      const hasDistinct = new Set(items).size > 1;
+      if (!hasDistinct || items.length < 2) {
+        map[q.id] = items;
+        return;
+      }
+      const shuffleOnce = (arr: string[]) => {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      };
+      let shuffled = shuffleOnce(items);
+      let attempts = 0;
+      while (attempts < 10 && shuffled.every((v, idx) => v === items[idx])) {
+        shuffled = shuffleOnce(items);
+        attempts += 1;
+      }
+      if (shuffled.every((v, idx) => v === items[idx])) {
+        const firstDiff = shuffled.findIndex((v) => v !== shuffled[0]);
+        if (firstDiff > 0) {
+          [shuffled[0], shuffled[firstDiff]] = [shuffled[firstDiff], shuffled[0]];
+        }
+      }
+      map[q.id] = shuffled;
+    });
+    return map;
+  };
 
   const onDragEnd = (result: DropResult, questionId: string, isCreator: boolean) => {
     if (!result.destination) return;
@@ -395,7 +431,7 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
       // For Preview Test mode
       const q = questions.find(item => item.id === questionId);
       if (!q) return;
-      const current = (testAnswers[questionId] as string[]) || q.options || [];
+      const current = (testAnswers[questionId] as string[]) || shuffledPreviewReorder[questionId] || q.options || [];
       const next = [...current];
       const [reorderedItem] = next.splice(result.source.index, 1);
       next.splice(result.destination.index, 0, reorderedItem);
@@ -614,7 +650,12 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
                     Xem đáp án
                   </button>
                   <button 
-                    onClick={() => setPreviewMode("test")}
+                    onClick={() => {
+                      setShuffledPreviewReorder(buildShuffledReorderMap());
+                      setTestAnswers({});
+                      setTestScore(null);
+                      setPreviewMode("test");
+                    }}
                     className={cn(
                       "px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all",
                       previewMode === "test" ? "bg-white text-blue-600 shadow-sm" : "text-slate-400 hover:text-slate-600"
@@ -869,7 +910,7 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
                             ref={provided.innerRef}
                             className="space-y-2"
                           >
-                            {(previewMode === "view" ? q.options : (testAnswers[q.id] || q.options)).map((opt: string, optIdx: number) => {
+                            {(previewMode === "view" ? q.options : (testAnswers[q.id] || shuffledPreviewReorder[q.id] || q.options)).map((opt: string, optIdx: number) => {
                               const DraggableAny = Draggable as any;
                               return (
                                 <DraggableAny 

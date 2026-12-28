@@ -203,11 +203,11 @@ function safeDate(val: any): Date {
 }
 
 function checkCircleSvg(size = 18): string {
-  return `<span style="display: inline-block; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #10b981; text-align: center; line-height: ${size}px; vertical-align: -2px;"><svg width="${Math.round(size * 0.62)}" height="${Math.round(size * 0.62)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-top: -2px;"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
+  return `<span style="display: inline-flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #10b981; vertical-align: middle; line-height: 1;"><svg width="${Math.round(size * 0.62)}" height="${Math.round(size * 0.62)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
 }
 
 function crossCircleSvg(size = 18): string {
-  return `<span style="display: inline-block; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #f43f5e; text-align: center; line-height: ${size}px; vertical-align: -2px;"><svg width="${Math.round(size * 0.58)}" height="${Math.round(size * 0.58)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-top: -2px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;
+  return `<span style="display: inline-flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #f43f5e; vertical-align: middle; line-height: 1;"><svg width="${Math.round(size * 0.58)}" height="${Math.round(size * 0.58)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;
 }
 
 export interface SubmissionExportParams {
@@ -267,7 +267,7 @@ function renderPdfQuestionBody(
           inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span> <span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đáp án đúng)</span>`;
         }
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
       })
       .join("");
 
@@ -281,7 +281,7 @@ function renderPdfQuestionBody(
         const corVal = q.matchingOptions?.[i] || "";
         const rowOk = stuVal !== "" && stuVal === corVal;
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. ${escapeHtml(opt)}</span>
           <span style="color: #000000; margin: 0 4px;">→</span>
           <span style="font-weight: bold; color: ${rowOk ? "#047857" : "#be123c"};">${escapeHtml(stuVal || "Chưa nối")}</span>
@@ -299,7 +299,7 @@ function renderPdfQuestionBody(
       const correctRows = q.options
         .map(
           (corItem, i) =>
-            `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
+            `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
         )
         .join("");
 
@@ -317,7 +317,7 @@ function renderPdfQuestionBody(
         const corItem = q.options?.[i] || "";
         const posOk = stuItem === corItem;
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. </span>
           <span style="font-weight: bold; color: ${posOk ? "#065f46" : "#be123c"};">${escapeHtml(stuItem)}</span>
           <span style="margin-left: 4px;">${posOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
@@ -420,8 +420,8 @@ function renderPdfQuestionCard(
   const headerText = q.type === "drag_and_drop" ? "Điền từ vào chỗ trống" : escapeHtml(q.text);
 
   return `
-    <div style="margin-top: 0; margin-bottom: 0.3pt; padding: 0; page-break-inside: avoid; break-inside: avoid;">
-      <div style="font-size: ${titleSize}pt; font-weight: bold; color: #000000; line-height: 1.2; white-space: pre-wrap; word-break: break-word; margin: 0;"><span style="color: #2563eb;">Câu ${idx + 1}:</span> ${headerText} <span style="color: #475569; font-size: ${smallSize}pt; font-weight: bold; white-space: nowrap;">(${q.points} điểm)</span>${typeLabel}${statusLabel}</div>
+    <div class="pdf-question-card" style="margin-top: 0; margin-bottom: 0.3pt; padding: 0 0 1px 0; page-break-inside: avoid; break-inside: avoid;">
+      <div style="font-size: ${titleSize}pt; font-weight: bold; color: #000000; line-height: 1.25; white-space: pre-wrap; word-break: break-word; margin: 0;"><span style="color: #2563eb;">Câu ${idx + 1}:</span> ${headerText} <span style="color: #475569; font-size: ${smallSize}pt; font-weight: bold; white-space: nowrap;">(${q.points} điểm)</span>${typeLabel}${statusLabel}</div>
       ${renderPdfQuestionBody(q, answer, manualGrade, isUnanswered, baseSize)}
     </div>
   `;
@@ -480,7 +480,7 @@ export function buildSubmissionPDFHtml({
   }
 
   return `
-    <div style="padding: 0; font-family: 'Times New Roman', serif; color: #000; line-height: 1.3;">
+    <div style="padding: 0 0 18px 0; font-family: 'Times New Roman', serif; color: #000; line-height: 1.3; box-sizing: border-box;">
       <table style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 6px;">
         <colgroup>
           <col style="width: 45%;" />
@@ -520,6 +520,7 @@ export function buildSubmissionPDFHtml({
       <div style="margin-top: 2px;">
         ${questionsHtml}
       </div>
+      <div style="height: 18px; line-height: 18px; font-size: 1pt;">&nbsp;</div>
     </div>
   `;
 }

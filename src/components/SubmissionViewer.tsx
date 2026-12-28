@@ -469,9 +469,9 @@ export default function SubmissionViewer() {
           // html2pdf.js margin order: [top, left, bottom, right]
           margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
           image: { type: "jpeg" as const, quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
+          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
           jsPDF: { unit: "mm" as const, format: pdfPaperSize, orientation: pdfOrientation },
-          pagebreak: { mode: ["css", "legacy"] },
+          pagebreak: { mode: ["css", "legacy"], avoid: [".pdf-question-card", "tr"] },
         };
 
         const blob = await html2pdf().set(opt).from(element).output("blob");
@@ -512,9 +512,9 @@ export default function SubmissionViewer() {
       margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
       filename: `Bai_lam_${sub.studentName}_${selectedExam.title}.pdf`.replace(/\s+/g, "_"),
       image: { type: "jpeg" as const, quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
+      html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
       jsPDF: { unit: "mm" as const, format: pdfPaperSize, orientation: pdfOrientation },
-      pagebreak: { mode: ["css", "legacy"] },
+      pagebreak: { mode: ["css", "legacy"], avoid: [".pdf-question-card", "tr"] },
     };
 
     if (typeof document !== "undefined" && document.fonts) {

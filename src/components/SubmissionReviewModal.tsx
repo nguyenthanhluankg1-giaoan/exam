@@ -805,11 +805,15 @@ export default function SubmissionReviewModal({
                 value={editingFeedback}
                 onChange={(e) => setEditingFeedback(e.target.value)}
                 placeholder="Nhập nhận xét của giáo viên tại đây..."
-                className="w-full h-28 px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all outline-none text-sm text-slate-700 resize-none bg-white"
+                className="w-full h-36 px-5 py-3.5 rounded-xl border border-blue-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all outline-none resize-none bg-[#FAFCFF] font-handwriting-vn text-[28px] leading-[1.6] text-[#1D4ED8] placeholder:font-sans placeholder:text-sm placeholder:text-slate-400"
               />
+            ) : selectedSubmission.feedback && selectedSubmission.feedback.trim() ? (
+              <p className="font-handwriting-vn text-[30px] leading-[1.55] text-[#1D4ED8] whitespace-pre-wrap pl-6 py-1">
+                {selectedSubmission.feedback}
+              </p>
             ) : (
-              <p className="text-sm text-slate-700 italic whitespace-pre-wrap pl-6">
-                {selectedSubmission.feedback || "Chưa có nhận xét cho bài làm này."}
+              <p className="text-sm text-slate-400 italic whitespace-pre-wrap pl-6">
+                Chưa có nhận xét cho bài làm này.
               </p>
             )}
           </div>

@@ -445,6 +445,10 @@ export default function SubmissionViewer() {
     setLoading(true);
 
     try {
+      if (typeof document !== "undefined" && document.fonts) {
+        await document.fonts.load('400 24px "Great Vibes"');
+        await document.fonts.ready;
+      }
       for (let i = 0; i < sortedDisplaySubmissions.length; i++) {
         const sub = sortedDisplaySubmissions[i];
         const studentName = sub.studentName;
@@ -513,7 +517,12 @@ export default function SubmissionViewer() {
       pagebreak: { mode: ["css", "legacy"] },
     };
 
-    html2pdf().set(opt).from(element).save();
+    if (typeof document !== "undefined" && document.fonts) {
+      await document.fonts.load('400 24px "Great Vibes"');
+      await document.fonts.ready;
+    }
+
+    await html2pdf().set(opt).from(element).save();
   };
 
   const exportToDocx = async () => {
@@ -1564,7 +1573,7 @@ export default function SubmissionViewer() {
                               </div>
                               {sub.feedback && sub.feedback.trim() && (
                                 <p
-                                  className="text-[10px] text-slate-400 italic truncate max-w-[260px] mt-0.5"
+                                  className="font-handwriting-vn text-[18px] leading-snug text-[#1D4ED8] truncate max-w-[280px] mt-0.5"
                                   title={sub.feedback}
                                 >
                                   {sub.feedback}

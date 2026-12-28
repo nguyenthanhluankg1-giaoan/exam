@@ -507,7 +507,7 @@ export function buildSubmissionPDFHtml({
         </div>
         <div style="display: flex; width: 100%; min-height: 60px; box-sizing: border-box;">
           <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px 20px 6px; font-size: 26pt; font-weight: bold; line-height: 1;">${formatScore(submission.score)}</div>
-          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 6px 10px 12px 10px; font-size: ${pdfFontSizeFeedback}pt; line-height: 1.3; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
+          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 8px 12px 14px 12px; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #1d4ed8; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
         </div>
       </div>
 
@@ -636,7 +636,15 @@ export function buildSubmissionDocxChildren(
               children: [
                 new Paragraph({
                   spacing: { before: 40, after: 40 },
-                  text: submission.feedback || "",
+                  children: [
+                    new TextRun({
+                      text: submission.feedback || "",
+                      font: "Great Vibes",
+                      color: "1D4ED8",
+                      italics: true,
+                      size: 28,
+                    }),
+                  ],
                 }),
               ],
             }),

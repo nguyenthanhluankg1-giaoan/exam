@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { collection, query, getDocs, doc, getDoc, addDoc, Timestamp, where } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../lib/firebase";
 import { Class, Exam, Student, Submission, Question } from "../types";
-import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock } from "lucide-react";
+import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock, BookOpen } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { motion } from "motion/react";
 import { cn, shuffleReorderItems } from "../lib/utils";
@@ -54,6 +54,7 @@ export default function StudentPortal({ onExamActiveChange }: { onExamActiveChan
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [isStudentConfirmed, setIsStudentConfirmed] = useState(false);
+  const [selectedSubject, setSelectedSubject] = useState("");
   const [activeExam, setActiveExam] = useState<Exam | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -109,10 +110,12 @@ export default function StudentPortal({ onExamActiveChange }: { onExamActiveChan
     setClassError("");
     setIsStudentConfirmed(false);
     setSelectedStudent(null);
+    setSelectedSubject("");
   };
 
   const fetchExamsForClass = async (classId: string) => {
     setLoading(true);
+    setSelectedSubject("");
     try {
       // Use query to find exams where classIds contains the current classId
       const q = query(
@@ -148,6 +151,22 @@ export default function StudentPortal({ onExamActiveChange }: { onExamActiveChan
   };
 
   const [examError, setExamError] = useState<string | null>(null);
+
+  const hasNamedSubjects = exams.some((e) => Boolean((e.subject || "").trim()));
+  const availableSubjects: string[] = hasNamedSubjects
+    ? Array.from(new Set<string>(exams.map((e) => (e.subject || "").trim() || "Chưa phân môn"))).sort((a, b) => {
+        if (a === "Chưa phân môn") return 1;
+        if (b === "Chưa phân môn") return -1;
+        return a.localeCompare(b, "vi");
+      })
+    : [];
+  const activeSubject = availableSubjects.length === 1 ? availableSubjects[0] : selectedSubject;
+  const visibleExams =
+    availableSubjects.length > 1
+      ? activeSubject
+        ? exams.filter((e) => ((e.subject || "").trim() || "Chưa phân môn") === activeSubject)
+        : []
+      : exams;
 
   const checkIfAlreadySubmitted = async (examId: string, studentId: string, classId: string) => {
     const path = "submissions";
@@ -359,14 +378,33 @@ export default function StudentPortal({ onExamActiveChange }: { onExamActiveChan
             ) : (
               <div className="space-y-4 animate-in fade-in slide-in-from-bottom-6 duration-500">
                 <div className="flex items-center gap-2.5">
-                  <button onClick={() => { setIsStudentConfirmed(false); setExamError(null); }} className="w-8 h-8 flex items-center justify-center bg-slate-50 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm">
+                  <button
+                    onClick={() => {
+                      setIsStudentConfirmed(false);
+                      setSelectedSubject("");
+                      setExamError(null);
+                    }}
+                    className="w-8 h-8 flex items-center justify-center bg-slate-50 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-all shadow-sm shrink-0"
+                  >
                     <ChevronLeft size={18} />
                   </button>
                   <h3 className="font-serif text-lg md:text-xl text-slate-900 font-black flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-black shadow-sm">3</span>
-                    Bắt đầu bài thi
+                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-black shadow-sm shrink-0">3</span>
+                    {availableSubjects.length > 1 ? "Chọn môn & bài thi" : "Bắt đầu bài thi"}
                   </h3>
                 </div>
+
+                {/* Confirmed student identity bar */}
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                  <span className="font-bold text-slate-700 truncate">
+                    Học sinh: <span className="font-black text-slate-900">{selectedStudent?.name}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 font-black text-[11px] shrink-0">
+                    <School size={12} className="text-blue-500" />
+                    Lớp {selectedClass.name}
+                  </span>
+                </div>
+
                 <div className="grid grid-cols-1 gap-3">
                   {examError && (
                     <div className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-3 animate-in shake-in duration-500">
@@ -387,38 +425,101 @@ export default function StudentPortal({ onExamActiveChange }: { onExamActiveChan
                       <p className="text-slate-400 font-black text-[9px] uppercase tracking-widest">Hiện không có bài thi nào đang mở.</p>
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
-                      {exams.map((exam) => (
-                        <div
-                          key={exam.id}
-                          className="p-4 md:p-5 rounded-2xl border border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group hover:border-blue-500 hover:bg-white hover:shadow-lg hover:shadow-blue-100 transition-all duration-300"
-                        >
-                          <div className="space-y-1.5 min-w-0">
-                            <h4 className="font-black text-base text-slate-900 group-hover:text-blue-600 transition-colors leading-tight">{exam.title}</h4>
-                            <div className="flex items-center flex-wrap gap-1.5">
-                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-100 text-[8px] font-black uppercase tracking-widest text-slate-400">
-                                {exam.questions.length} CÂU HỎI
-                              </span>
-                              {exam.duration && (
-                                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-100 text-[8px] font-black uppercase tracking-widest text-amber-600">
-                                  {exam.duration} PHÚT
-                                </span>
+                    <div className="space-y-3">
+                      {availableSubjects.length > 1 ? (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider ml-0.5 block">
+                            Chọn môn học cần thi *
+                          </label>
+                          <div className="relative">
+                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-blue-500">
+                              <BookOpen size={15} />
+                            </div>
+                            <select
+                              value={activeSubject}
+                              onChange={(e) => {
+                                setSelectedSubject(e.target.value);
+                                setExamError(null);
+                              }}
+                              className={cn(
+                                "w-full py-2.5 pl-9 pr-9 bg-slate-50 border-2 rounded-xl focus:border-blue-500 focus:bg-white outline-none text-sm font-bold transition-all appearance-none cursor-pointer",
+                                activeSubject ? "border-blue-400 bg-blue-50/30 text-blue-900" : "border-slate-100 text-slate-700"
                               )}
-                              <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest">
-                                {parseFloat(exam.questions.reduce((a, b) => a + b.points, 0).toFixed(2))} ĐIỂM
-                              </span>
+                            >
+                              <option value="" disabled>--- Nhấn vào đây để chọn môn học ---</option>
+                              {availableSubjects.map((subject) => {
+                                const count = exams.filter(
+                                  (e) => ((e.subject || "").trim() || "Chưa phân môn") === subject
+                                ).length;
+                                return (
+                                  <option key={subject} value={subject}>
+                                    {subject} ({count} bài thi)
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                              <ChevronLeft size={15} className="-rotate-90" />
                             </div>
                           </div>
-                          <button
-                            onClick={() => handleStartExam(exam)}
-                            disabled={loading}
-                            className="shrink-0 bg-slate-900 text-white px-5 py-2.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all flex items-center justify-center gap-2 shadow-md shadow-slate-200 active:scale-95 disabled:opacity-50 group/btn"
-                          >
-                            Bắt đầu làm bài
-                            <ArrowRight size={14} className="group-hover/btn:translate-x-1 transition-transform" />
-                          </button>
                         </div>
-                      ))}
+                      ) : availableSubjects.length === 1 && activeSubject && activeSubject !== "Chưa phân môn" ? (
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-100 text-indigo-800 text-xs">
+                          <BookOpen size={14} className="text-indigo-600 shrink-0" />
+                          <span className="font-bold">
+                            Môn học: <span className="font-black">{activeSubject}</span>
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {availableSubjects.length > 1 && !activeSubject ? (
+                        <div className="text-center py-6 px-4 bg-slate-50/60 rounded-2xl border-2 border-dashed border-slate-200/80 space-y-1.5">
+                          <BookOpen size={24} className="mx-auto text-slate-300" />
+                          <p className="text-slate-500 font-bold text-xs">
+                            Hãy chọn môn học ở trên để xem bài thi.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {visibleExams.map((exam) => (
+                            <div
+                              key={exam.id}
+                              className="p-4 md:p-5 rounded-2xl border border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group hover:border-blue-500 hover:bg-white hover:shadow-lg hover:shadow-blue-100 transition-all duration-300"
+                            >
+                              <div className="space-y-1.5 min-w-0">
+                                {(exam.subject || "").trim() && (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black uppercase tracking-wider">
+                                    <BookOpen size={11} />
+                                    Môn: {(exam.subject || "").trim()}
+                                  </span>
+                                )}
+                                <h4 className="font-black text-base text-slate-900 group-hover:text-blue-600 transition-colors leading-tight">{exam.title}</h4>
+                                <div className="flex items-center flex-wrap gap-1.5">
+                                  <span className="px-2 py-0.5 rounded-full bg-white border border-slate-100 text-[8px] font-black uppercase tracking-widest text-slate-400">
+                                    {exam.questions.length} CÂU HỎI
+                                  </span>
+                                  {exam.duration && (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-100 text-[8px] font-black uppercase tracking-widest text-amber-600">
+                                      {exam.duration} PHÚT
+                                    </span>
+                                  )}
+                                  <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest">
+                                    {parseFloat(exam.questions.reduce((a, b) => a + b.points, 0).toFixed(2))} ĐIỂM
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => handleStartExam(exam)}
+                                disabled={loading}
+                                className="shrink-0 bg-slate-900 text-white px-5 py-2.5 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all flex items-center justify-center gap-2 shadow-md shadow-slate-200 active:scale-95 disabled:opacity-50 group/btn"
+                              >
+                                Bắt đầu làm bài
+                                <ArrowRight size={14} className="group-hover/btn:translate-x-1 transition-transform" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -725,6 +826,12 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
               <span className="text-[9px] md:text-[10px] font-black uppercase tracking-widest text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-md">
                 Học sinh: {student.name}
               </span>
+              {(exam.subject || "").trim() && (
+                <span className="inline-flex items-center gap-1 text-[9px] md:text-[10px] font-black uppercase tracking-widest text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-md">
+                  <BookOpen size={11} />
+                  Môn: {(exam.subject || "").trim()}
+                </span>
+              )}
               <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
               <span className="text-[9px] md:text-[10px] font-black uppercase tracking-widest text-emerald-600">
                 Đã làm {answeredCount}/{processedQuestions.length} câu

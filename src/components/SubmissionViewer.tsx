@@ -3,7 +3,7 @@ import { collection, query, where, getDocs, doc, getDoc, deleteDoc, updateDoc, o
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, OperationType, handleFirestoreError } from "../lib/firebase";
 import { Exam, Submission, Class } from "../types";
-import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown, Save, RotateCcw, Check } from "lucide-react";
+import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown, Save, RotateCcw, Check, Copy } from "lucide-react";
 import { format } from "date-fns";
 import { vi } from "date-fns/locale";
 import { cn } from "../lib/utils";
@@ -116,6 +116,8 @@ export default function SubmissionViewer() {
   const [pdfFontSizeFeedback, setPdfFontSizeFeedback] = useState(initialPdfConfig.fontSizeFeedback);
   const [pdfConfigSaved, setPdfConfigSaved] = useState(false);
   const [showPdfSettings, setShowPdfSettings] = useState(false);
+  const [showMissingStudents, setShowMissingStudents] = useState(true);
+  const [copiedMissing, setCopiedMissing] = useState(false);
 
   const getDocxPageProperties = () => {
     const mmToTwip = (mm: number) => Math.round(mm * 56.6929);
@@ -369,6 +371,78 @@ export default function SubmissionViewer() {
   };
 
   const stats = getCompletionStats();
+
+  const missingAttendance = (() => {
+    if (!selectedExam) return { list: [] as { stt: number; studentId: string; studentName: string; classId: string; className: string }[], totalRoster: 0, byClass: [] as { classId: string; className: string; count: number }[] };
+    const assignedIds =
+      selectedExam.classIds && selectedExam.classIds.length > 0
+        ? selectedExam.classIds
+        : (selectedExam as any).classId
+          ? [(selectedExam as any).classId]
+          : [];
+    const targetClassIds =
+      selectedClassId === "all" ? assignedIds : [selectedClassId];
+
+    const targetClasses = targetClassIds
+      .map((id) => classes.find((c) => c.id === id))
+      .filter((c): c is Class => Boolean(c))
+      .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+
+    const list: { stt: number; studentId: string; studentName: string; classId: string; className: string }[] = [];
+    const byClass: { classId: string; className: string; count: number }[] = [];
+    let totalRoster = 0;
+
+    targetClasses.forEach((cls) => {
+      const students = Array.isArray(cls.students) ? cls.students : [];
+      totalRoster += students.length;
+      const classSubs = submissions.filter((s) => s.classId === cls.id);
+      const submittedIds = new Set(classSubs.map((s) => s.studentId));
+      const submittedNames = new Set(
+        classSubs.map((s) => s.studentName.trim().toLowerCase().replace(/\s+/g, " "))
+      );
+
+      let classMissingCount = 0;
+      students.forEach((student, idx) => {
+        const normalizedName = student.name.trim().toLowerCase().replace(/\s+/g, " ");
+        const hasSubmitted = submittedIds.has(student.id) || submittedNames.has(normalizedName);
+        if (!hasSubmitted) {
+          classMissingCount += 1;
+          list.push({
+            stt: idx + 1,
+            studentId: student.id,
+            studentName: student.name,
+            classId: cls.id,
+            className: cls.name,
+          });
+        }
+      });
+
+      if (classMissingCount > 0) {
+        byClass.push({ classId: cls.id, className: cls.name, count: classMissingCount });
+      }
+    });
+
+    return { list, totalRoster, byClass };
+  })();
+
+  const handleCopyMissingStudents = async () => {
+    if (!selectedExam || missingAttendance.list.length === 0) return;
+    const header =
+      selectedClassId === "all"
+        ? `Danh sách học sinh chưa làm bài "${selectedExam.title}" (${missingAttendance.list.length} em):`
+        : `Danh sách học sinh lớp ${classes.find((c) => c.id === selectedClassId)?.name || ""} chưa làm bài "${selectedExam.title}" (${missingAttendance.list.length} em):`;
+    const lines = missingAttendance.list.map(
+      (item, idx) => `${idx + 1}. ${item.studentName} - Lớp ${item.className}`
+    );
+    const text = [header, ...lines].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMissing(true);
+      window.setTimeout(() => setCopiedMissing(false), 2000);
+    } catch {
+      showFeedbackNotice("Không thể sao chép danh sách. Vui lòng thử lại.");
+    }
+  };
 
   const removeAccents = (str: string) => {
     return str.normalize('NFD')
@@ -1428,6 +1502,96 @@ export default function SubmissionViewer() {
                     />
                   </div>
                 </div>
+              )}
+
+              {/* Missing Students Attendance Panel */}
+              {selectedExam && missingAttendance.totalRoster > 0 && (
+                missingAttendance.list.length === 0 ? (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-emerald-800 shadow-sm">
+                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                    <p className="text-xs font-bold">
+                      Tất cả {missingAttendance.totalRoster} học sinh{" "}
+                      {selectedClassId === "all"
+                        ? "các lớp được giao"
+                        : `lớp ${classes.find((c) => c.id === selectedClassId)?.name || ""}`}{" "}
+                      đã hoàn thành bài thi!
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl border border-rose-200/80 shadow-sm overflow-hidden relative">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-rose-500" />
+                    <div className="px-4 sm:px-5 py-3 bg-rose-50/50 border-b border-rose-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-black text-rose-700">
+                          <XCircle size={15} className="shrink-0" />
+                          Chưa làm bài: {missingAttendance.list.length} học sinh
+                        </span>
+                        {selectedClassId === "all" && missingAttendance.byClass.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {missingAttendance.byClass.map((group) => (
+                              <span
+                                key={group.classId}
+                                className="text-[10px] font-bold text-rose-700 bg-white border border-rose-200 px-2 py-0.5 rounded-md"
+                              >
+                                Lớp {group.className}: {group.count}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMissingStudents()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 text-[10px] font-bold transition-colors"
+                          title="Sao chép danh sách học sinh chưa làm bài để gửi thông báo"
+                        >
+                          {copiedMissing ? <Check size={12} strokeWidth={3} /> : <Copy size={12} />}
+                          {copiedMissing ? "Đã sao chép" : "Sao chép danh sách"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowMissingStudents((prev) => !prev)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[10px] font-bold transition-colors"
+                        >
+                          {showMissingStudents ? (
+                            <>
+                              Ẩn <ChevronUp size={13} />
+                            </>
+                          ) : (
+                            <>
+                              Hiện <ChevronDown size={13} />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    {showMissingStudents && (
+                      <div className="p-3 sm:p-4 max-h-60 overflow-y-auto custom-scrollbar">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {missingAttendance.list.map((item) => (
+                            <div
+                              key={`${item.classId}-${item.studentId}-${item.stt}`}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50/40 border border-rose-100 hover:border-rose-300 transition-colors"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-6 h-6 rounded-md bg-white border border-rose-200 text-rose-600 text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                                  {item.stt}
+                                </span>
+                                <span className="text-xs font-bold text-slate-800 truncate" title={item.studentName}>
+                                  {item.studentName}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded shrink-0">
+                                {item.className}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
               )}
 
               {/* Submissions Table */}

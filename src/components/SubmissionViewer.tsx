@@ -460,6 +460,7 @@ export default function SubmissionViewer() {
           pdfFontSizeBase,
           pdfFontSizeFeedback,
           schoolName: pdfSchoolName,
+          academicYearName: currentYear?.name,
         });
 
         const element = document.createElement("div");
@@ -502,6 +503,7 @@ export default function SubmissionViewer() {
       pdfFontSizeBase,
       pdfFontSizeFeedback,
       schoolName: pdfSchoolName,
+      academicYearName: currentYear?.name,
     });
 
     const element = document.createElement("div");
@@ -598,7 +600,7 @@ export default function SubmissionViewer() {
     const docChildren: (Paragraph | Table)[] = [];
     sortedDisplaySubmissions.forEach((sub, index) => {
       const addBreak = index < sortedDisplaySubmissions.length - 1;
-      docChildren.push(...buildSubmissionDocxChildren(selectedExam, sub, classes, addBreak, pdfSchoolName));
+      docChildren.push(...buildSubmissionDocxChildren(selectedExam, sub, classes, addBreak, pdfSchoolName, currentYear?.name));
     });
 
     const doc = new Document({
@@ -665,7 +667,7 @@ export default function SubmissionViewer() {
       sections: [
         {
           properties: getDocxPageProperties(),
-          children: buildSubmissionDocxChildren(selectedExam, sub, classes, false, pdfSchoolName),
+          children: buildSubmissionDocxChildren(selectedExam, sub, classes, false, pdfSchoolName, currentYear?.name),
         },
       ],
     });

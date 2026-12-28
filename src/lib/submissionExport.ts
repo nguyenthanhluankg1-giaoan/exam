@@ -10,6 +10,7 @@ import {
   TableLayoutType,
   TableRow,
   TextRun,
+  UnderlineType,
   VerticalAlign,
   WidthType,
 } from "docx";
@@ -217,6 +218,17 @@ export interface SubmissionExportParams {
   pdfFontSizeBase: number;
   pdfFontSizeFeedback: number;
   schoolName?: string;
+  academicYearName?: string;
+}
+
+function formatExamHeaderTitle(examTitle: string, academicYearName?: string): string {
+  const cleanTitle = (examTitle || "").trim();
+  const cleanYear = (academicYearName || "").trim();
+  if (!cleanYear || /năm\s*học/i.test(cleanTitle)) {
+    return cleanTitle;
+  }
+  const yearLabel = /^năm\s*học/i.test(cleanYear) ? cleanYear : `Năm học ${cleanYear}`;
+  return cleanTitle ? `${cleanTitle} - ${yearLabel}` : yearLabel;
 }
 
 function renderPdfQuestionBody(
@@ -434,11 +446,15 @@ export function buildSubmissionPDFHtml({
   pdfFontSizeBase,
   pdfFontSizeFeedback,
   schoolName: schoolNameOverride,
+  academicYearName,
 }: SubmissionExportParams): string {
   const studentName = submission.studentName;
-  const schoolName = (schoolNameOverride && schoolNameOverride.trim()) || submission.schoolName || "...";
+  const schoolName =
+    (schoolNameOverride && schoolNameOverride.trim()) ||
+    submission.schoolName ||
+    "Trường Tiểu học Thạnh Yên 1";
   const className = classes.find((c) => c.id === submission.classId)?.name || "...";
-  const examTitle = exam.title;
+  const headerExamTitle = formatExamHeaderTitle(exam.title, academicYearName);
   const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
   const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 
@@ -481,33 +497,29 @@ export function buildSubmissionPDFHtml({
 
   return `
     <div style="padding: 0 0 18px 0; font-family: 'Times New Roman', serif; color: #000; line-height: 1.3; box-sizing: border-box;">
-      <table style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 6px;">
-        <colgroup>
-          <col style="width: 45%;" />
-          <col style="width: 55%;" />
-        </colgroup>
-        <tr>
-          <td style="vertical-align: top; padding: 2px 6px;">
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Trường: ${escapeHtml(schoolName)}</p>
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Lớp: ${escapeHtml(className)}</p>
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Họ và tên: <strong>${escapeHtml(studentName)}</strong></p>
-          </td>
-          <td style="vertical-align: top; padding: 2px 6px;">
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Đề: ${escapeHtml(examTitle)}</p>
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Môn: ${escapeHtml(exam.subject)}</p>
-            <p style="margin: 2px 0; font-size: ${pdfFontSizeBase}pt;">Khối: ${escapeHtml(exam.grade)} &nbsp;&nbsp;&nbsp;&nbsp; Ngày kiểm tra: ${submittedAtDateOnly}</p>
-          </td>
-        </tr>
-      </table>
-
-      <div style="width: 100%; border: 1.5px solid #000; box-sizing: border-box; margin-bottom: 8px;">
-        <div style="display: flex; width: 100%; border-bottom: 1.5px solid #000; box-sizing: border-box;">
-          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px 12px 6px; font-weight: bold; font-size: ${pdfFontSizeBase}pt; line-height: 1.15;">Điểm</div>
-          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px 12px 6px; font-weight: bold; font-size: ${pdfFontSizeBase}pt; line-height: 1.15;">Nhận xét của giáo viên</div>
+      <div style="width: 100%; border: 1px solid #000; box-sizing: border-box; margin-bottom: 6px;">
+        <div style="display: flex; width: 100%; border-bottom: 1px solid #000; box-sizing: border-box;">
+          <div style="width: 42%; border-right: 1px solid #000; box-sizing: border-box; padding: 6px 10px 8px 10px; font-size: ${pdfFontSizeBase}pt; font-weight: bold; line-height: 1.45; text-align: left;">
+            <div>${escapeHtml(schoolName)}</div>
+            <div>Lớp: ${escapeHtml(className)}</div>
+            <div>Họ và tên: ${escapeHtml(studentName)}</div>
+          </div>
+          <div style="width: 58%; box-sizing: border-box; padding: 6px 10px 8px 10px; font-size: ${pdfFontSizeBase}pt; line-height: 1.45; text-align: center;">
+            <div style="font-weight: bold;">${escapeHtml(headerExamTitle)}</div>
+            <div style="font-weight: bold;">Môn: ${escapeHtml(exam.subject)} - Lớp ${escapeHtml(exam.grade)}</div>
+            <div style="font-weight: bold;">Ngày kiểm tra: ${submittedAtDateOnly}</div>
+            ${exam.duration ? `<div style="font-weight: normal;">Thời gian: ${exam.duration} phút</div>` : ""}
+          </div>
         </div>
-        <div style="display: flex; width: 100%; min-height: 60px; box-sizing: border-box;">
-          <div style="width: 30%; border-right: 1.5px solid #000; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px 20px 6px; font-size: 26pt; font-weight: bold; line-height: 1;">${formatScore(submission.score)}</div>
-          <div style="width: 70%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 8px 12px 14px 12px; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #1d4ed8; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
+        <div style="display: flex; width: 100%; min-height: 92px; box-sizing: border-box;">
+          <div style="width: 23%; border-right: 1px solid #000; box-sizing: border-box; padding: 6px 8px 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;">
+            <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; margin-bottom: 6px;">Điểm</div>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26pt; font-weight: bold; line-height: 1; padding-bottom: 6px;">${formatScore(submission.score)}</div>
+          </div>
+          <div style="width: 77%; box-sizing: border-box; padding: 6px 12px 10px 12px; display: flex; flex-direction: column;">
+            <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; text-align: center; margin-bottom: 4px;">Nhận xét của giáo viên</div>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #1d4ed8; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
+          </div>
         </div>
       </div>
 
@@ -530,111 +542,154 @@ export function buildSubmissionDocxChildren(
   submission: Submission,
   classes: Class[],
   addPageBreakAfter = false,
-  schoolNameOverride?: string
+  schoolNameOverride?: string,
+  academicYearName?: string
 ): (Paragraph | Table)[] {
   const studentName = submission.studentName;
-  const schoolName = (schoolNameOverride && schoolNameOverride.trim()) || submission.schoolName || "N/A";
-  const className = classes.find((c) => c.id === submission.classId)?.name || "N/A";
-  const examTitle = exam.title;
+  const schoolName =
+    (schoolNameOverride && schoolNameOverride.trim()) ||
+    submission.schoolName ||
+    "Trường Tiểu học Thạnh Yên 1";
+  const className = classes.find((c) => c.id === submission.classId)?.name || "...";
+  const headerExamTitle = formatExamHeaderTitle(exam.title, academicYearName);
   const score = formatScore(submission.score);
-  const submittedAt = format(safeDate(submission.submittedAt), "dd/MM/yyyy HH:mm");
+  const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
   const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 
-  const children: (Paragraph | Table)[] = [
+  const cellBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+
+  const rightHeaderParagraphs: Paragraph[] = [
     new Paragraph({
-      text: "CHI TIẾT BÀI LÀM CỦA HỌC SINH",
-      heading: HeadingLevel.HEADING_1,
       alignment: AlignmentType.CENTER,
+      spacing: { before: 20, after: 20 },
+      children: [new TextRun({ text: headerExamTitle, bold: true })],
     }),
-    new Paragraph({ text: "" }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 20, after: 20 },
+      children: [
+        new TextRun({ text: `Môn: ${exam.subject} - Lớp ${exam.grade}`, bold: true }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 20, after: 20 },
+      children: [
+        new TextRun({ text: `Ngày kiểm tra: ${submittedAtDateOnly}`, bold: true }),
+      ],
+    }),
+  ];
+  if (exam.duration) {
+    rightHeaderParagraphs.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 20, after: 20 },
+        children: [new TextRun({ text: `Thời gian: ${exam.duration} phút` })],
+      })
+    );
+  }
+
+  const children: (Paragraph | Table)[] = [
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
+      layout: TableLayoutType.FIXED,
+      columnWidths: [3931, 5429],
       borders: {
-        top: { style: BorderStyle.NONE },
-        bottom: { style: BorderStyle.NONE },
-        left: { style: BorderStyle.NONE },
-        right: { style: BorderStyle.NONE },
-        insideHorizontal: { style: BorderStyle.NONE },
-        insideVertical: { style: BorderStyle.NONE },
+        top: cellBorder,
+        bottom: cellBorder,
+        left: cellBorder,
+        right: cellBorder,
+        insideHorizontal: noBorder,
+        insideVertical: cellBorder,
       },
       rows: [
         new TableRow({
           children: [
             new TableCell({
-              width: { size: 45, type: WidthType.PERCENTAGE },
+              width: { size: 42, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 80, bottom: 80, left: 120, right: 120 },
               children: [
-                new Paragraph({ children: [new TextRun({ text: `Trường: ${schoolName}`, bold: true })] }),
-                new Paragraph({ children: [new TextRun({ text: `Học sinh: ${studentName}`, bold: true })] }),
-                new Paragraph({ children: [new TextRun({ text: `Lớp: ${className}`, bold: true })] }),
+                new Paragraph({
+                  spacing: { before: 20, after: 20 },
+                  children: [new TextRun({ text: schoolName, bold: true })],
+                }),
+                new Paragraph({
+                  spacing: { before: 20, after: 20 },
+                  children: [new TextRun({ text: `Lớp: ${className}`, bold: true })],
+                }),
+                new Paragraph({
+                  spacing: { before: 20, after: 20 },
+                  children: [new TextRun({ text: `Họ và tên: ${studentName}`, bold: true })],
+                }),
               ],
             }),
             new TableCell({
-              width: { size: 55, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({ children: [new TextRun({ text: `Đề thi: ${examTitle}`, bold: true })] }),
-                new Paragraph({ children: [new TextRun({ text: `Môn: ${exam.subject}`, bold: true })] }),
-                new Paragraph({
-                  children: [
-                    new TextRun({ text: `Khối: ${exam.grade}`, bold: true }),
-                    new TextRun({ text: `    Ngày nộp: ${submittedAt}`, bold: true }),
-                  ],
-                }),
-              ],
+              width: { size: 58, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 80, bottom: 80, left: 120, right: 120 },
+              children: rightHeaderParagraphs,
             }),
           ],
         }),
       ],
     }),
-    new Paragraph({ text: "" }),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       layout: TableLayoutType.FIXED,
-      columnWidths: [2808, 6552],
+      columnWidths: [2153, 7207],
+      borders: {
+        top: noBorder,
+        bottom: cellBorder,
+        left: cellBorder,
+        right: cellBorder,
+        insideHorizontal: noBorder,
+        insideVertical: cellBorder,
+      },
       rows: [
         new TableRow({
+          height: { value: 1180, rule: HeightRule.ATLEAST },
           children: [
             new TableCell({
-              width: { size: 30, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
+              width: { size: 23, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.TOP,
+              margins: { top: 80, bottom: 100, left: 100, right: 100 },
               children: [
                 new Paragraph({
-                  spacing: { before: 60, after: 60 },
-                  children: [new TextRun({ text: "Điểm", bold: true })],
+                  spacing: { before: 0, after: 100 },
                   alignment: AlignmentType.CENTER,
+                  children: [
+                    new TextRun({
+                      text: "Điểm",
+                      bold: true,
+                      underline: { type: UnderlineType.SINGLE },
+                    }),
+                  ],
                 }),
-              ],
-            }),
-            new TableCell({
-              width: { size: 70, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
-              children: [
                 new Paragraph({
-                  spacing: { before: 60, after: 60 },
-                  children: [new TextRun({ text: "Nhận xét của giáo viên", bold: true })],
+                  spacing: { before: 80, after: 40 },
                   alignment: AlignmentType.CENTER,
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableRow({
-          height: { value: 860, rule: HeightRule.ATLEAST },
-          children: [
-            new TableCell({
-              width: { size: 30, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
-              children: [
-                new Paragraph({
-                  spacing: { before: 0, after: 0 },
                   children: [new TextRun({ text: score.toString(), bold: true, size: 52 })],
-                  alignment: AlignmentType.CENTER,
                 }),
               ],
             }),
             new TableCell({
-              width: { size: 70, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
+              width: { size: 77, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.TOP,
+              margins: { top: 80, bottom: 100, left: 140, right: 140 },
               children: [
+                new Paragraph({
+                  spacing: { before: 0, after: 100 },
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    new TextRun({
+                      text: "Nhận xét của giáo viên",
+                      bold: true,
+                      underline: { type: UnderlineType.SINGLE },
+                    }),
+                  ],
+                }),
                 new Paragraph({
                   spacing: { before: 40, after: 40 },
                   children: [

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { collection, addDoc, query, where, getDocs, deleteDoc, doc, updateDoc, Timestamp } from "firebase/firestore";
 import { db, auth, OperationType, handleFirestoreError } from "../lib/firebase";
 import { Class, Student } from "../types";
-import { Plus, Trash2, Users, Upload, X, Calendar } from "lucide-react";
+import { Plus, Trash2, Users, Upload, X, Pencil, Check } from "lucide-react";
 import Papa from "papaparse";
 import { cn } from "../lib/utils";
 import { useAcademicYear } from "../lib/AcademicYearContext";
@@ -19,6 +19,11 @@ export default function ClassManager() {
   const [showPasteArea, setShowPasteArea] = useState(false);
   const [singleStudentName, setSingleStudentName] = useState("");
   const [isAddingSingle, setIsAddingSingle] = useState(false);
+
+  const [editingClassId, setEditingClassId] = useState<string | null>(null);
+  const [editingClassName, setEditingClassName] = useState("");
+  const [isSavingClassName, setIsSavingClassName] = useState(false);
+  const [editClassError, setEditClassError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchClasses();
@@ -144,6 +149,52 @@ export default function ClassManager() {
       if (selectedClass?.id === id) setSelectedClass(null);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `classes/${id}`);
+    }
+  };
+
+  const startEditingClass = (cls: Class) => {
+    setEditingClassId(cls.id);
+    setEditingClassName(cls.name);
+    setEditClassError(null);
+  };
+
+  const cancelEditingClass = () => {
+    setEditingClassId(null);
+    setEditingClassName("");
+    setEditClassError(null);
+  };
+
+  const handleRenameClass = async (cls: Class) => {
+    const trimmed = editingClassName.trim();
+    if (!trimmed) {
+      setEditClassError("Tên lớp không được để trống.");
+      return;
+    }
+    if (trimmed.length > 100) {
+      setEditClassError("Tên lớp tối đa 100 ký tự.");
+      return;
+    }
+    if (trimmed === cls.name) {
+      cancelEditingClass();
+      return;
+    }
+
+    setIsSavingClassName(true);
+    setEditClassError(null);
+    try {
+      await updateDoc(doc(db, "classes", cls.id), { name: trimmed });
+      setClasses((prev) =>
+        prev.map((item) => (item.id === cls.id ? { ...item, name: trimmed } : item))
+      );
+      if (selectedClass?.id === cls.id) {
+        setSelectedClass({ ...selectedClass, name: trimmed });
+      }
+      cancelEditingClass();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `classes/${cls.id}`);
+      setEditClassError("Không thể cập nhật tên lớp. Vui lòng thử lại.");
+    } finally {
+      setIsSavingClassName(false);
     }
   };
 
@@ -337,9 +388,62 @@ export default function ClassManager() {
 
                 {/* Center: Class Info */}
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-serif text-[#1E293B] truncate group-hover:text-[#1E40AF] transition-colors leading-tight mb-0.5">
-                    {cls.name}
-                  </h3>
+                  {editingClassId === cls.id ? (
+                    <div
+                      className="space-y-1 mb-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={editingClassName}
+                          onChange={(e) => {
+                            setEditingClassName(e.target.value);
+                            if (editClassError) setEditClassError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleRenameClass(cls);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              cancelEditingClass();
+                            }
+                          }}
+                          maxLength={100}
+                          autoFocus
+                          disabled={isSavingClassName}
+                          placeholder="Nhập tên lớp mới..."
+                          className="flex-1 min-w-0 px-3 py-1.5 border border-blue-400 rounded-lg focus:ring-2 focus:ring-blue-500/30 outline-none bg-white text-sm font-bold text-[#1E293B]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleRenameClass(cls)}
+                          disabled={isSavingClassName}
+                          className="p-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 transition-all shrink-0"
+                          title="Lưu tên lớp"
+                        >
+                          <Check size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditingClass}
+                          disabled={isSavingClassName}
+                          className="p-1.5 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 disabled:opacity-50 transition-all shrink-0"
+                          title="Hủy"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                      {editClassError && (
+                        <p className="text-[11px] font-bold text-rose-600">{editClassError}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <h3 className="text-lg font-serif text-[#1E293B] truncate group-hover:text-[#1E40AF] transition-colors leading-tight mb-0.5">
+                      {cls.name}
+                    </h3>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <div className="flex items-center gap-1.5 text-[#64748B] text-[10px] font-medium">
                       <Users size={12} className="opacity-70" />
@@ -353,6 +457,19 @@ export default function ClassManager() {
 
                 {/* Right: Actions */}
                 <div className="flex items-center gap-2 min-w-fit">
+                  {editingClassId !== cls.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditingClass(cls);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                      title="Sửa tên lớp học"
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  )}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();

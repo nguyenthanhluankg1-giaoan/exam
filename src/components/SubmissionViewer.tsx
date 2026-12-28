@@ -831,8 +831,8 @@ export default function SubmissionViewer() {
 
   const startEditing = () => {
     if (!selectedSubmission) return;
-    setEditingAnswers(selectedSubmission.answers);
-    setEditingManualGrades(selectedSubmission.manualGrades || {});
+    setEditingAnswers(JSON.parse(JSON.stringify(selectedSubmission.answers || {})));
+    setEditingManualGrades({ ...(selectedSubmission.manualGrades || {}) });
     setEditingFeedback(selectedSubmission.feedback || "");
     setIsEditing(true);
   };

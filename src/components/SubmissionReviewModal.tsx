@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -8,16 +10,20 @@ import {
   Edit3,
   Eye,
   FileText,
+  GripVertical,
   LayoutList,
   MessageSquare,
+  RotateCcw,
   Sparkles,
   X,
   XCircle,
 } from "lucide-react";
+import { DragDropContext, Draggable, Droppable, DropResult } from "@hello-pangea/dnd";
 import { Class, Exam, Submission } from "../types";
 import { cn } from "../lib/utils";
 import {
   calculateExamTotalPoints,
+  calculateRawSubmissionScore,
   evaluateQuestion,
   formatPoints,
   formatScore,
@@ -93,11 +99,32 @@ export default function SubmissionReviewModal({
     return { correct, wrong, essayOrPractice };
   }, [questions, isEditing, editingAnswers, editingManualGrades, selectedSubmission]);
 
+  const displayedScore = useMemo(() => {
+    if (!isEditing) return selectedSubmission.score;
+    return calculateRawSubmissionScore(questions, editingAnswers, editingManualGrades);
+  }, [isEditing, selectedSubmission.score, questions, editingAnswers, editingManualGrades]);
+
   const effectiveMode = isEditing ? "all" : reviewMode;
   const visibleQuestions =
     effectiveMode === "step" && questions[currentIdx]
       ? [{ q: questions[currentIdx], idx: currentIdx }]
       : questions.map((q, idx) => ({ q, idx }));
+
+  const handleReorderDragEnd = (qId: string, currentItems: string[], result: DropResult) => {
+    if (!result.destination || result.destination.index === result.source.index) return;
+    const next = [...currentItems];
+    const [moved] = next.splice(result.source.index, 1);
+    next.splice(result.destination.index, 0, moved);
+    setEditingAnswers((prev) => ({ ...prev, [qId]: next }));
+  };
+
+  const handleReorderMove = (qId: string, currentItems: string[], fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= currentItems.length) return;
+    const next = [...currentItems];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setEditingAnswers((prev) => ({ ...prev, [qId]: next }));
+  };
 
   const jumpToQuestion = (idx: number, qId: string) => {
     setCurrentIdx(idx);
@@ -344,6 +371,16 @@ export default function SubmissionReviewModal({
                         [Chọn nhiều]
                       </span>
                     )}
+                    {q.type === "reorder" && (
+                      <span className="text-violet-700 font-sans text-xs font-bold ml-1.5 whitespace-nowrap">
+                        [Sắp xếp]
+                      </span>
+                    )}
+                    {q.type === "drag_and_drop" && (
+                      <span className="text-cyan-700 font-sans text-xs font-bold ml-1.5 whitespace-nowrap">
+                        [Kéo thả]
+                      </span>
+                    )}
                     {!isEditing && isEssayOrPractice && (
                       <span
                         className={cn(
@@ -564,8 +601,175 @@ export default function SubmissionReviewModal({
 
                 {/* REORDER */}
                 {q.type === "reorder" && q.options && (
-                  <div className="pl-5 space-y-1.5">
-                    {!Array.isArray(answer) || answer.length === 0 ? (
+                  <div className={cn(isEditing ? "space-y-3" : "pl-5 space-y-1.5")}>
+                    {isEditing ? (
+                      (() => {
+                        const hasStudentOrder = Array.isArray(answer) && answer.length > 0;
+                        const currentItems: string[] = hasStudentOrder
+                          ? [...answer]
+                          : [...q.options!];
+                        const isAllCorrect =
+                          hasStudentOrder &&
+                          JSON.stringify(currentItems) === JSON.stringify(q.options);
+
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                              <div className="flex items-center gap-2 text-[11px] font-bold">
+                                {!hasStudentOrder ? (
+                                  <span className="text-amber-700">
+                                    Học sinh chưa sắp xếp — kéo thả hoặc bấm mũi tên để thiết lập lại
+                                  </span>
+                                ) : isAllCorrect ? (
+                                  <span className="text-emerald-700 inline-flex items-center gap-1">
+                                    <Check size={14} strokeWidth={3} />
+                                    Đang khớp đúng thứ tự đáp án
+                                  </span>
+                                ) : (
+                                  <span className="text-rose-700 inline-flex items-center gap-1">
+                                    <X size={14} strokeWidth={3} />
+                                    Chưa khớp hoàn toàn — kéo thả hoặc bấm mũi tên để điều chỉnh
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingAnswers((prev) => ({
+                                      ...prev,
+                                      [q.id]: [...(q.options || [])],
+                                    }))
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider hover:bg-emerald-100 transition-all inline-flex items-center gap-1"
+                                >
+                                  <Check size={12} strokeWidth={3} />
+                                  Đặt đúng đáp án
+                                </button>
+                                {hasStudentOrder && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingAnswers((prev) => ({ ...prev, [q.id]: [] }))
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-white text-slate-500 border border-slate-200 text-[10px] font-black uppercase tracking-wider hover:text-rose-600 hover:border-rose-200 transition-all inline-flex items-center gap-1"
+                                  >
+                                    <RotateCcw size={11} />
+                                    Xóa lựa chọn
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <DragDropContext
+                              onDragEnd={(result) =>
+                                handleReorderDragEnd(q.id, currentItems, result)
+                              }
+                            >
+                              <Droppable droppableId={`review-edit-reorder-${q.id}`}>
+                                {(provided) => (
+                                  <div
+                                    {...provided.droppableProps}
+                                    ref={provided.innerRef}
+                                    className="space-y-2"
+                                  >
+                                    {currentItems.map((item, i) => {
+                                      const posOk = hasStudentOrder && item === q.options?.[i];
+                                      const DraggableAny = Draggable as any;
+                                      return (
+                                        <DraggableAny
+                                          key={`review-reorder-${q.id}-${i}`}
+                                          draggableId={`review-reorder-item-${q.id}-${i}`}
+                                          index={i}
+                                        >
+                                          {(dragProvided: any, snapshot: any) => (
+                                            <div
+                                              ref={dragProvided.innerRef}
+                                              {...dragProvided.draggableProps}
+                                              className={cn(
+                                                "flex items-center gap-3 p-3 rounded-xl border-2 bg-white transition-all",
+                                                snapshot.isDragging
+                                                  ? "border-blue-500 shadow-xl scale-[1.01] z-50"
+                                                  : !hasStudentOrder
+                                                    ? "border-dashed border-slate-300"
+                                                    : posOk
+                                                      ? "border-emerald-200 bg-emerald-50/30"
+                                                      : "border-rose-200 bg-rose-50/30"
+                                              )}
+                                            >
+                                              <div
+                                                {...dragProvided.dragHandleProps}
+                                                className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-grab active:cursor-grabbing shrink-0"
+                                                title="Kéo để đổi vị trí"
+                                              >
+                                                <GripVertical size={18} />
+                                              </div>
+                                              <span
+                                                className={cn(
+                                                  "w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0",
+                                                  !hasStudentOrder
+                                                    ? "bg-slate-200 text-slate-600"
+                                                    : posOk
+                                                      ? "bg-emerald-500 text-white"
+                                                      : "bg-rose-500 text-white"
+                                                )}
+                                              >
+                                                {i + 1}
+                                              </span>
+                                              <span className="flex-1 text-sm md:text-[15px] font-bold text-slate-800 whitespace-pre-wrap break-words">
+                                                {item}
+                                              </span>
+                                              <div className="flex items-center gap-1 shrink-0">
+                                                <button
+                                                  type="button"
+                                                  disabled={i === 0}
+                                                  onClick={() =>
+                                                    handleReorderMove(q.id, currentItems, i, i - 1)
+                                                  }
+                                                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                                  title="Di chuyển lên"
+                                                >
+                                                  <ArrowUp size={14} />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={i === currentItems.length - 1}
+                                                  onClick={() =>
+                                                    handleReorderMove(q.id, currentItems, i, i + 1)
+                                                  }
+                                                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                                  title="Di chuyển xuống"
+                                                >
+                                                  <ArrowDown size={14} />
+                                                </button>
+                                              </div>
+                                            </div>
+                                          )}
+                                        </DraggableAny>
+                                      );
+                                    })}
+                                    {provided.placeholder}
+                                  </div>
+                                )}
+                              </Droppable>
+                            </DragDropContext>
+
+                            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-1">
+                              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                                Thứ tự đáp án đúng để đối chiếu:
+                              </p>
+                              <div className="space-y-0.5">
+                                {q.options!.map((corItem, i) => (
+                                  <p key={i} className="text-xs font-semibold text-emerald-800">
+                                    {i + 1}. {corItem}
+                                  </p>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : !Array.isArray(answer) || answer.length === 0 ? (
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 text-rose-600 text-sm italic font-semibold">
                           <span className="w-4 h-4 rounded-full bg-rose-500 text-white inline-flex items-center justify-center shrink-0">
@@ -630,66 +834,248 @@ export default function SubmissionReviewModal({
 
                 {/* DRAG AND DROP (Fill in the blank) */}
                 {q.type === "drag_and_drop" && (
-                  <div className="pl-5 space-y-2">
-                    <div className="text-sm md:text-[15px] leading-loose text-slate-900">
-                      {(() => {
+                  <div className={cn(isEditing ? "space-y-3" : "pl-5 space-y-2")}>
+                    {isEditing ? (
+                      (() => {
                         const parts = q.text.split(/\[blank\]/);
-                        return parts.map((part, i) => {
-                          if (i >= parts.length - 1) {
-                            return <React.Fragment key={i}>{part}</React.Fragment>;
-                          }
-                          const stuVal = answer?.[i] || "";
-                          const corVal = q.correctAnswer?.[i] || "";
-                          const blankOk =
-                            stuVal !== "" &&
-                            String(stuVal).trim().toLowerCase() ===
-                              String(corVal).trim().toLowerCase();
+                        const blanksCount = Math.max(0, parts.length - 1);
+                        const currentMap: Record<string, string> =
+                          answer && typeof answer === "object" ? { ...answer } : {};
+                        const wordBank = Array.from(
+                          new Set(
+                            [
+                              ...(q.options || []),
+                              ...Object.values(q.correctAnswer || {}).map((v) => String(v ?? "")),
+                            ]
+                              .map((w) => w.trim())
+                              .filter(Boolean)
+                          )
+                        );
+                        const allBlanksOk =
+                          blanksCount > 0 &&
+                          Array.from({ length: blanksCount }).every((_, bi) => {
+                            const sVal = String(currentMap[bi] ?? "").trim().toLowerCase();
+                            const cVal = String(q.correctAnswer?.[bi] ?? "").trim().toLowerCase();
+                            return sVal !== "" && sVal === cVal;
+                          });
 
-                          return (
-                            <React.Fragment key={i}>
-                              {part}
-                              <span className="inline-flex flex-wrap items-center gap-1 mx-1 align-baseline">
-                                <span
-                                  className={cn(
-                                    "font-bold underline decoration-2 underline-offset-4",
-                                    blankOk ? "text-emerald-700 decoration-emerald-400" : "text-rose-700 decoration-rose-400"
-                                  )}
-                                >
-                                  {stuVal || "Bỏ trống"}
-                                </span>
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center justify-center w-4 h-4 rounded-full text-white align-middle",
-                                    blankOk ? "bg-emerald-500" : "bg-rose-500"
-                                  )}
-                                >
-                                  {blankOk ? (
-                                    <Check size={10} strokeWidth={3.5} />
-                                  ) : (
-                                    <X size={10} strokeWidth={3.5} />
-                                  )}
-                                </span>
-                                {!blankOk && corVal && (
-                                  <span className="text-xs md:text-sm font-semibold italic text-emerald-700">
-                                    (Đúng: {corVal}{" "}
-                                    <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500 text-white align-middle not-italic">
-                                      <Check size={10} strokeWidth={3.5} />
-                                    </span>
-                                    )
-                                  </span>
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                              <span
+                                className={cn(
+                                  "text-[11px] font-bold inline-flex items-center gap-1",
+                                  allBlanksOk ? "text-emerald-700" : "text-slate-600"
+                                )}
+                              >
+                                {allBlanksOk ? (
+                                  <>
+                                    <Check size={14} strokeWidth={3} />
+                                    Tất cả ô trống đã khớp đúng đáp án
+                                  </>
+                                ) : (
+                                  "Chọn từ cho từng ô trống hoặc bấm từ gợi ý bên dưới"
                                 )}
                               </span>
-                            </React.Fragment>
-                          );
-                        });
-                      })()}
-                    </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const correctMap: Record<string, string> = {};
+                                    Object.entries(q.correctAnswer || {}).forEach(([k, v]) => {
+                                      correctMap[k] = String(v ?? "");
+                                    });
+                                    setEditingAnswers((prev) => ({ ...prev, [q.id]: correctMap }));
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider hover:bg-emerald-100 transition-all inline-flex items-center gap-1"
+                                >
+                                  <Check size={12} strokeWidth={3} />
+                                  Đặt đúng đáp án
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingAnswers((prev) => ({ ...prev, [q.id]: {} }))
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-white text-slate-500 border border-slate-200 text-[10px] font-black uppercase tracking-wider hover:text-rose-600 hover:border-rose-200 transition-all inline-flex items-center gap-1"
+                                >
+                                  <RotateCcw size={11} />
+                                  Xóa tất cả
+                                </button>
+                              </div>
+                            </div>
 
-                    {q.options && q.options.length > 0 && (
-                      <p className="text-xs text-slate-500">
-                        <span className="font-bold">Các nhãn đáp án đã cho:</span>{" "}
-                        {q.options.join(", ")}
-                      </p>
+                            <div className="p-4 rounded-2xl bg-blue-50/30 border border-blue-100 text-sm md:text-[15px] leading-[2.4] text-slate-900">
+                              {parts.map((part, i) => {
+                                if (i >= parts.length - 1) {
+                                  return <React.Fragment key={i}>{part}</React.Fragment>;
+                                }
+                                const stuVal = String(currentMap[i] ?? "");
+                                const corVal = String(q.correctAnswer?.[i] ?? "");
+                                const blankOk =
+                                  stuVal.trim() !== "" &&
+                                  stuVal.trim().toLowerCase() === corVal.trim().toLowerCase();
+                                const selectOptions =
+                                  stuVal && !wordBank.includes(stuVal)
+                                    ? [stuVal, ...wordBank]
+                                    : wordBank;
+
+                                return (
+                                  <React.Fragment key={i}>
+                                    {part}
+                                    <select
+                                      value={stuVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        const nextMap = { ...currentMap };
+                                        if (!val) {
+                                          delete nextMap[i];
+                                        } else {
+                                          nextMap[i] = val;
+                                        }
+                                        setEditingAnswers((prev) => ({
+                                          ...prev,
+                                          [q.id]: nextMap,
+                                        }));
+                                      }}
+                                      className={cn(
+                                        "mx-1.5 px-2.5 py-1 rounded-lg border-2 font-bold text-sm outline-none transition-all align-baseline cursor-pointer",
+                                        !stuVal
+                                          ? "bg-white border-slate-300 text-slate-500 focus:border-blue-500"
+                                          : blankOk
+                                            ? "bg-emerald-50 border-emerald-400 text-emerald-800 focus:border-emerald-500"
+                                            : "bg-rose-50 border-rose-400 text-rose-800 focus:border-rose-500"
+                                      )}
+                                      aria-label={`Ô trống ${i + 1}`}
+                                    >
+                                      <option value="">-- Ô {i + 1} --</option>
+                                      {selectOptions.map((opt, optIdx) => (
+                                        <option key={optIdx} value={opt}>
+                                          {opt}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </React.Fragment>
+                                );
+                              })}
+                            </div>
+
+                            {wordBank.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                  Ngân hàng từ (bấm để điền nhanh vào ô trống tiếp theo):
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {wordBank.map((word, wIdx) => {
+                                    const usedInBlank = Object.entries(currentMap).find(
+                                      ([, v]) => v === word
+                                    );
+                                    return (
+                                      <button
+                                        key={wIdx}
+                                        type="button"
+                                        onClick={() => {
+                                          const firstEmptyIdx = Array.from({
+                                            length: blanksCount,
+                                          }).findIndex((_, bi) => !currentMap[bi]);
+                                          if (firstEmptyIdx >= 0) {
+                                            setEditingAnswers((prev) => ({
+                                              ...prev,
+                                              [q.id]: { ...currentMap, [firstEmptyIdx]: word },
+                                            }));
+                                          }
+                                        }}
+                                        className={cn(
+                                          "px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+                                          usedInBlank
+                                            ? "bg-blue-50 border-blue-200 text-blue-700"
+                                            : "bg-white border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-600"
+                                        )}
+                                      >
+                                        {word}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                                Đáp án đúng:
+                              </span>
+                              {Array.from({ length: blanksCount }).map((_, bi) => (
+                                <span key={bi} className="text-xs font-bold text-emerald-800">
+                                  Ô {bi + 1}: {String(q.correctAnswer?.[bi] ?? "—")}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <>
+                        <div className="text-sm md:text-[15px] leading-loose text-slate-900">
+                          {(() => {
+                            const parts = q.text.split(/\[blank\]/);
+                            return parts.map((part, i) => {
+                              if (i >= parts.length - 1) {
+                                return <React.Fragment key={i}>{part}</React.Fragment>;
+                              }
+                              const stuVal = answer?.[i] || "";
+                              const corVal = q.correctAnswer?.[i] || "";
+                              const blankOk =
+                                stuVal !== "" &&
+                                String(stuVal).trim().toLowerCase() ===
+                                  String(corVal).trim().toLowerCase();
+
+                              return (
+                                <React.Fragment key={i}>
+                                  {part}
+                                  <span className="inline-flex flex-wrap items-center gap-1 mx-1 align-baseline">
+                                    <span
+                                      className={cn(
+                                        "font-bold underline decoration-2 underline-offset-4",
+                                        blankOk ? "text-emerald-700 decoration-emerald-400" : "text-rose-700 decoration-rose-400"
+                                      )}
+                                    >
+                                      {stuVal || "Bỏ trống"}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center justify-center w-4 h-4 rounded-full text-white align-middle",
+                                        blankOk ? "bg-emerald-500" : "bg-rose-500"
+                                      )}
+                                    >
+                                      {blankOk ? (
+                                        <Check size={10} strokeWidth={3.5} />
+                                      ) : (
+                                        <X size={10} strokeWidth={3.5} />
+                                      )}
+                                    </span>
+                                    {!blankOk && corVal && (
+                                      <span className="text-xs md:text-sm font-semibold italic text-emerald-700">
+                                        (Đúng: {corVal}{" "}
+                                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500 text-white align-middle not-italic">
+                                          <Check size={10} strokeWidth={3.5} />
+                                        </span>
+                                        )
+                                      </span>
+                                    )}
+                                  </span>
+                                </React.Fragment>
+                              );
+                            });
+                          })()}
+                        </div>
+
+                        {q.options && q.options.length > 0 && (
+                          <p className="text-xs text-slate-500">
+                            <span className="font-bold">Các nhãn đáp án đã cho:</span>{" "}
+                            {q.options.join(", ")}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
@@ -828,11 +1214,16 @@ export default function SubmissionReviewModal({
               </span>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-serif font-black text-slate-900 italic leading-none">
-                  {formatScore(selectedSubmission.score)}
+                  {formatScore(displayedScore)}
                 </span>
                 <span className="text-xs font-bold text-slate-400">
                   / {formatPoints(calculateExamTotalPoints(selectedExam) || 10)}
                 </span>
+                {isEditing && (
+                  <span className="ml-1.5 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[9px] font-black uppercase tracking-wider">
+                    Tạm tính
+                  </span>
+                )}
               </div>
             </div>
             <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-slate-200 text-xs font-bold text-slate-500">

@@ -203,12 +203,65 @@ function safeDate(val: any): Date {
   return new Date();
 }
 
+const badgeDataUrlCache: { check?: string; cross?: string } = {};
+
+function getBadgeDataUrl(kind: "check" | "cross"): string {
+  const cached = badgeDataUrlCache[kind];
+  if (cached) return cached;
+
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    const dim = 64;
+    canvas.width = dim;
+    canvas.height = dim;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, dim, dim);
+      ctx.beginPath();
+      ctx.arc(dim / 2, dim / 2, dim / 2 - 2, 0, Math.PI * 2);
+      ctx.fillStyle = kind === "check" ? "#10b981" : "#f43f5e";
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 7.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      if (kind === "check") {
+        ctx.moveTo(19, 33);
+        ctx.lineTo(28, 43);
+        ctx.lineTo(46, 22);
+      } else {
+        ctx.moveTo(22, 22);
+        ctx.lineTo(42, 42);
+        ctx.moveTo(42, 22);
+        ctx.lineTo(22, 42);
+      }
+      ctx.stroke();
+
+      const url = canvas.toDataURL("image/png");
+      badgeDataUrlCache[kind] = url;
+      return url;
+    }
+  }
+
+  const svg =
+    kind === "check"
+      ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#10b981"/><polyline points="19 33 28 43 46 22" fill="none" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#f43f5e"/><line x1="22" y1="22" x2="42" y2="42" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/><line x1="42" y1="22" x2="22" y2="42" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/></svg>`;
+  const fallback = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  badgeDataUrlCache[kind] = fallback;
+  return fallback;
+}
+
 function checkCircleSvg(size = 18): string {
-  return `<span style="display: inline-flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #10b981; vertical-align: middle; line-height: 1;"><svg width="${Math.round(size * 0.62)}" height="${Math.round(size * 0.62)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`;
+  const offset = Math.round(size * 0.16);
+  return `<img src="${getBadgeDataUrl("check")}" alt="Đúng" width="${size}" height="${size}" style="display: inline-block; width: ${size}px; height: ${size}px; vertical-align: -${offset}px; border: 0; margin: 0;" />`;
 }
 
 function crossCircleSvg(size = 18): string {
-  return `<span style="display: inline-flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 999px; background-color: #f43f5e; vertical-align: middle; line-height: 1;"><svg width="${Math.round(size * 0.58)}" height="${Math.round(size * 0.58)}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;
+  const offset = Math.round(size * 0.16);
+  return `<img src="${getBadgeDataUrl("cross")}" alt="Sai" width="${size}" height="${size}" style="display: inline-block; width: ${size}px; height: ${size}px; vertical-align: -${offset}px; border: 0; margin: 0;" />`;
 }
 
 export interface SubmissionExportParams {

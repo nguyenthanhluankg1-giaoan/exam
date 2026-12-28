@@ -267,7 +267,7 @@ function renderPdfQuestionBody(
           inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span> <span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đáp án đúng)</span>`;
         }
 
-        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
       })
       .join("");
 
@@ -281,7 +281,7 @@ function renderPdfQuestionBody(
         const corVal = q.matchingOptions?.[i] || "";
         const rowOk = stuVal !== "" && stuVal === corVal;
 
-        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. ${escapeHtml(opt)}</span>
           <span style="color: #000000; margin: 0 4px;">→</span>
           <span style="font-weight: bold; color: ${rowOk ? "#047857" : "#be123c"};">${escapeHtml(stuVal || "Chưa nối")}</span>
@@ -299,7 +299,7 @@ function renderPdfQuestionBody(
       const correctRows = q.options
         .map(
           (corItem, i) =>
-            `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
+            `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
         )
         .join("");
 
@@ -317,7 +317,7 @@ function renderPdfQuestionBody(
         const corItem = q.options?.[i] || "";
         const posOk = stuItem === corItem;
 
-        return `<div style="padding: 1px 0; font-size: ${optSize}pt; line-height: 1.32; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.2; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. </span>
           <span style="font-weight: bold; color: ${posOk ? "#065f46" : "#be123c"};">${escapeHtml(stuItem)}</span>
           <span style="margin-left: 4px;">${posOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
@@ -420,8 +420,8 @@ function renderPdfQuestionCard(
   const headerText = q.type === "drag_and_drop" ? "Điền từ vào chỗ trống" : escapeHtml(q.text);
 
   return `
-    <div style="margin-bottom: 6px; page-break-inside: avoid; break-inside: avoid;">
-      <div style="font-size: ${titleSize}pt; font-weight: bold; color: #000000; line-height: 1.3; white-space: pre-wrap; word-break: break-word; margin-bottom: 1px;"><span style="color: #2563eb;">Câu ${idx + 1}:</span> ${headerText} <span style="color: #475569; font-size: ${smallSize}pt; font-weight: bold; white-space: nowrap;">(${q.points} điểm)</span>${typeLabel}${statusLabel}</div>
+    <div style="margin-top: 0; margin-bottom: 0.3pt; padding: 0; page-break-inside: avoid; break-inside: avoid;">
+      <div style="font-size: ${titleSize}pt; font-weight: bold; color: #000000; line-height: 1.2; white-space: pre-wrap; word-break: break-word; margin: 0;"><span style="color: #2563eb;">Câu ${idx + 1}:</span> ${headerText} <span style="color: #475569; font-size: ${smallSize}pt; font-weight: bold; white-space: nowrap;">(${q.points} điểm)</span>${typeLabel}${statusLabel}</div>
       ${renderPdfQuestionBody(q, answer, manualGrade, isUnanswered, baseSize)}
     </div>
   `;
@@ -717,7 +717,7 @@ export function buildSubmissionDocxChildren(
 
     children.push(
       new Paragraph({
-        spacing: { before: 70, after: 15 },
+        spacing: { before: 6, after: 0 },
         children: questionRuns,
       })
     );
@@ -782,7 +782,7 @@ export function buildSubmissionDocxChildren(
         children.push(
           new Paragraph({
             indent,
-            spacing: { after: 12 },
+            spacing: { before: 0, after: 0 },
             children: optionRuns,
           })
         );

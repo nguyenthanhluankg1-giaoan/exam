@@ -3,7 +3,7 @@ import { collection, query, where, getDocs, doc, getDoc, deleteDoc, updateDoc, o
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, OperationType, handleFirestoreError } from "../lib/firebase";
 import { Exam, Submission, Class } from "../types";
-import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown, Save, RotateCcw, Check, Copy } from "lucide-react";
+import { BarChart3, Users, Clock, CheckCircle2, XCircle, ChevronRight, FileText, Trash2, Edit3, ChevronUp, ChevronDown, Save, RotateCcw, Check, Copy, Printer } from "lucide-react";
 import { format } from "date-fns";
 import { vi } from "date-fns/locale";
 import { cn } from "../lib/utils";
@@ -11,6 +11,7 @@ import * as XLSX from "xlsx";
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, VerticalAlign, PageOrientation } from "docx";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
 // @ts-ignore
 import html2pdf from "html2pdf.js";
 import CommentTemplateManager from "./CommentTemplateManager";
@@ -47,6 +48,7 @@ export default function SubmissionViewer() {
   const [commentTemplates, setCommentTemplates] = useState<CommentTemplate[]>([]);
   const [autoFeedbackNotice, setAutoFeedbackNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isBulkCommenting, setIsBulkCommenting] = useState(false);
+  const [mergedPdfProgress, setMergedPdfProgress] = useState<{ current: number; total: number } | null>(null);
   const [showBulkCommentConfirm, setShowBulkCommentConfirm] = useState(false);
   const [showBulkPracticeModal, setShowBulkPracticeModal] = useState(false);
 
@@ -563,6 +565,71 @@ export default function SubmissionViewer() {
       alert("Có lỗi xảy ra khi tạo tệp ZIP.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const exportAllDetailedMergedPDF = async () => {
+    if (!selectedExam || sortedDisplaySubmissions.length === 0 || mergedPdfProgress) return;
+
+    const total = sortedDisplaySubmissions.length;
+    setMergedPdfProgress({ current: 0, total });
+
+    try {
+      if (typeof document !== "undefined" && document.fonts) {
+        await document.fonts.load('400 24px "Great Vibes"');
+        await document.fonts.ready;
+      }
+
+      const mergedPdf = await PDFDocument.create();
+
+      for (let i = 0; i < total; i++) {
+        setMergedPdfProgress({ current: i + 1, total });
+        const sub = sortedDisplaySubmissions[i];
+        const content = buildSubmissionPDFHtml({
+          exam: selectedExam,
+          submission: sub,
+          classes,
+          pdfFontSizeBase,
+          pdfFontSizeFeedback,
+          schoolName: pdfSchoolName,
+          academicYearName: currentYear?.name,
+        });
+
+        const element = document.createElement("div");
+        element.innerHTML = content;
+
+        const opt = {
+          // html2pdf.js margin order: [top, left, bottom, right]
+          margin: [pdfMarginTop, pdfMarginLeft, pdfMarginBottom, pdfMarginRight] as [number, number, number, number],
+          image: { type: "jpeg" as const, quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
+          jsPDF: { unit: "mm" as const, format: pdfPaperSize, orientation: pdfOrientation },
+          pagebreak: { mode: ["css", "legacy"], avoid: [".pdf-question-card", "tr"] },
+        };
+
+        const blob: Blob = await html2pdf().set(opt).from(element).output("blob");
+        const pdfBytes = await blob.arrayBuffer();
+        const studentPdf = await PDFDocument.load(pdfBytes);
+        const copiedPages = await mergedPdf.copyPages(studentPdf, studentPdf.getPageIndices());
+        copiedPages.forEach((page) => mergedPdf.addPage(page));
+      }
+
+      const mergedBytes = await mergedPdf.save();
+      const mergedBlob = new Blob([new Uint8Array(mergedBytes)], { type: "application/pdf" });
+      const selectedClassName =
+        selectedClassId === "all"
+          ? "TatCaLop"
+          : classes.find((c) => c.id === selectedClassId)?.name || "LopDaXoa";
+      const fileName = `TatCa_BaiLam_${selectedExam.title}_${selectedClassName}.pdf`.replace(
+        /\s+/g,
+        "_"
+      );
+      saveAs(mergedBlob, fileName);
+    } catch (error) {
+      console.error("Error merging PDFs:", error);
+      alert("Có lỗi xảy ra khi gộp tệp PDF bài làm.");
+    } finally {
+      setMergedPdfProgress(null);
     }
   };
 
@@ -1634,8 +1701,20 @@ export default function SubmissionViewer() {
                         NHẬP ĐIỂM THỰC HÀNH
                       </button>
                       <button
+                        type="button"
+                        onClick={exportAllDetailedMergedPDF}
+                        disabled={sortedDisplaySubmissions.length === 0 || Boolean(mergedPdfProgress) || loading}
+                        className="bg-teal-600 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-teal-700 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
+                        title="Gộp tất cả bài làm chi tiết đang hiển thị thành 1 file PDF duy nhất để tiện in ấn"
+                      >
+                        <Printer size={12} />
+                        {mergedPdfProgress
+                          ? `ĐANG GỘP (${mergedPdfProgress.current}/${mergedPdfProgress.total})...`
+                          : "GỘP 1 FILE PDF"}
+                      </button>
+                      <button
                         onClick={exportAllDetailedPDFs}
-                        disabled={sortedDisplaySubmissions.length === 0}
+                        disabled={sortedDisplaySubmissions.length === 0 || Boolean(mergedPdfProgress)}
                         className="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-[9px] font-bold hover:bg-slate-900 transition-all shadow-md flex items-center gap-1 disabled:opacity-50"
                         title="Tải tất cả bài làm chi tiết dạng xem lại bài (PDF - ZIP)"
                       >

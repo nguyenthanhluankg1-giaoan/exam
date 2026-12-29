@@ -223,14 +223,14 @@ function getBadgeDataUrl(kind: "check" | "cross"): string {
       ctx.fill();
 
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 7.5;
+      ctx.lineWidth = 8;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
       if (kind === "check") {
-        ctx.moveTo(19, 33);
+        ctx.moveTo(18, 33);
         ctx.lineTo(28, 43);
-        ctx.lineTo(46, 22);
+        ctx.lineTo(47, 21);
       } else {
         ctx.moveTo(22, 22);
         ctx.lineTo(42, 42);
@@ -247,20 +247,20 @@ function getBadgeDataUrl(kind: "check" | "cross"): string {
 
   const svg =
     kind === "check"
-      ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#10b981"/><polyline points="19 33 28 43 46 22" fill="none" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-      : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#f43f5e"/><line x1="22" y1="22" x2="42" y2="42" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/><line x1="42" y1="22" x2="22" y2="42" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/></svg>`;
+      ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#10b981"/><polyline points="18 33 28 43 47 21" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#f43f5e"/><line x1="22" y1="22" x2="42" y2="42" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/><line x1="42" y1="22" x2="22" y2="42" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/></svg>`;
   const fallback = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   badgeDataUrlCache[kind] = fallback;
   return fallback;
 }
 
-function checkCircleSvg(size = 18): string {
-  const offset = Math.round(size * 0.16);
+function checkCircleSvg(size = 15): string {
+  const offset = Math.max(1, Math.round((size - 10) / 2));
   return `<img src="${getBadgeDataUrl("check")}" alt="Đúng" width="${size}" height="${size}" style="display: inline-block; width: ${size}px; height: ${size}px; vertical-align: -${offset}px; border: 0; margin: 0;" />`;
 }
 
-function crossCircleSvg(size = 18): string {
-  const offset = Math.round(size * 0.16);
+function crossCircleSvg(size = 15): string {
+  const offset = Math.max(1, Math.round((size - 10) / 2));
   return `<img src="${getBadgeDataUrl("cross")}" alt="Sai" width="${size}" height="${size}" style="display: inline-block; width: ${size}px; height: ${size}px; vertical-align: -${offset}px; border: 0; margin: 0;" />`;
 }
 
@@ -296,7 +296,7 @@ function renderPdfQuestionBody(
 
   if ((q.type === "single_choice" || q.type === "multiple_choice") && q.options) {
     const unansweredBanner = isUnanswered
-      ? `<div style="margin-bottom: 4px; color: #be123c; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(14)} <span style="vertical-align: middle; margin-left: 3px;">Học sinh chưa chọn đáp án cho câu hỏi này</span></div>`
+      ? `<div style="margin-bottom: 4px; color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(15)} <span style="margin-left: 3px;">Học sinh chưa chọn đáp án cho câu hỏi này</span></div>`
       : "";
 
     const rows = q.options
@@ -319,20 +319,20 @@ function renderPdfQuestionBody(
         let inlineMarker = "";
 
         if (isSelectedCorrect) {
-          textColor = "#065f46";
-          letterColor = "#047857";
-          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span>`;
+          textColor = "#000000";
+          letterColor = "#000000";
+          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(15)}</span>`;
         } else if (isSelectedWrong) {
-          textColor = "#be123c";
-          letterColor = "#be123c";
-          inlineMarker = ` <span style="margin-left: 4px;">${crossCircleSvg(14)}</span>`;
+          textColor = "#000000";
+          letterColor = "#000000";
+          inlineMarker = ` <span style="margin-left: 4px;">${crossCircleSvg(15)}</span>`;
         } else if (isMissedCorrect) {
-          textColor = "#065f46";
-          letterColor = "#047857";
-          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(14)}</span> <span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đáp án đúng)</span>`;
+          textColor = "#000000";
+          letterColor = "#000000";
+          inlineMarker = ` <span style="margin-left: 4px;">${checkCircleSvg(15)}</span> <span style="color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đáp án đúng)</span>`;
         }
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.35; color: ${textColor}; font-weight: ${fontWeight}; word-break: break-word;"><span style="color: ${letterColor}; font-weight: bold; margin-right: 4px;">${String.fromCharCode(65 + optIdx)}.</span>${escapeHtml(opt)}${inlineMarker}</div>`;
       })
       .join("");
 
@@ -346,12 +346,12 @@ function renderPdfQuestionBody(
         const corVal = q.matchingOptions?.[i] || "";
         const rowOk = stuVal !== "" && stuVal === corVal;
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.35; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. ${escapeHtml(opt)}</span>
           <span style="color: #000000; margin: 0 4px;">→</span>
-          <span style="font-weight: bold; color: ${rowOk ? "#047857" : "#be123c"};">${escapeHtml(stuVal || "Chưa nối")}</span>
+          <span style="font-weight: bold; color: #000000;">${escapeHtml(stuVal || "Chưa nối")}</span>
           <span style="margin-left: 4px;">${rowOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
-          ${!rowOk && corVal ? `<span style="margin-left: 5px; color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>` : ""}
+          ${!rowOk && corVal ? `<span style="margin-left: 5px; color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>` : ""}
         </div>`;
       })
       .join("");
@@ -364,14 +364,14 @@ function renderPdfQuestionBody(
       const correctRows = q.options
         .map(
           (corItem, i) =>
-            `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; color: #065f46; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
+            `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.35; color: #000000; font-weight: bold;">${i + 1}. ${escapeHtml(corItem)} <span style="margin-left: 4px;">${checkCircleSvg(13)}</span></div>`
         )
         .join("");
 
       return `
         <div style="padding-left: 16px;">
-          <div style="margin-bottom: 2px; color: #be123c; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="margin-left: 3px;">Học sinh chưa sắp xếp thứ tự</span></div>
-          <div style="font-size: ${smallSize}pt; font-weight: bold; color: #047857; text-transform: uppercase; margin-top: 1px;">Thứ tự đúng:</div>
+          <div style="margin-bottom: 2px; color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="margin-left: 3px;">Học sinh chưa sắp xếp thứ tự</span></div>
+          <div style="font-size: ${smallSize}pt; font-weight: bold; color: #000000; text-transform: uppercase; margin-top: 1px;">Thứ tự đúng:</div>
           ${correctRows}
         </div>
       `;
@@ -382,11 +382,11 @@ function renderPdfQuestionBody(
         const corItem = q.options?.[i] || "";
         const posOk = stuItem === corItem;
 
-        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.28; word-break: break-word;">
+        return `<div style="padding: 0; margin: 0; font-size: ${optSize}pt; line-height: 1.35; word-break: break-word;">
           <span style="font-weight: bold; color: #000000;">${i + 1}. </span>
-          <span style="font-weight: bold; color: ${posOk ? "#065f46" : "#be123c"};">${escapeHtml(stuItem)}</span>
+          <span style="font-weight: bold; color: #000000;">${escapeHtml(stuItem)}</span>
           <span style="margin-left: 4px;">${posOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>
-          ${!posOk && corItem ? `<span style="margin-left: 5px; color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corItem)} ${checkCircleSvg(12)})</span>` : ""}
+          ${!posOk && corItem ? `<span style="margin-left: 5px; color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corItem)} ${checkCircleSvg(12)})</span>` : ""}
         </div>`;
       })
       .join("");
@@ -406,10 +406,10 @@ function renderPdfQuestionBody(
           String(stuVal).trim().toLowerCase() ===
             String(corVal).trim().toLowerCase();
 
-        const stuSpan = `<span style="color: ${blankOk ? "#047857" : "#be123c"}; font-weight: bold; text-decoration: underline;">${escapeHtml(stuVal || "Bỏ trống")}</span> <span style="margin: 0 2px;">${blankOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>`;
+        const stuSpan = `<span style="color: #000000; font-weight: bold; text-decoration: underline;">${escapeHtml(stuVal || "Bỏ trống")}</span> <span style="margin: 0 2px;">${blankOk ? checkCircleSvg(13) : crossCircleSvg(13)}</span>`;
         const corSpan =
           !blankOk && corVal
-            ? `<span style="color: #047857; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>`
+            ? `<span style="color: #000000; font-size: ${smallSize}pt; font-style: italic; font-weight: bold;">(Đúng: ${escapeHtml(corVal)} ${checkCircleSvg(12)})</span>`
             : "";
         return `${escapeHtml(part)} ${stuSpan} ${corSpan} `;
       })
@@ -432,11 +432,11 @@ function renderPdfQuestionBody(
     const stuHtml =
       answer && String(answer).trim() !== ""
         ? `<span style="color: #0f172a;">${escapeHtml(answer)}</span>`
-        : `<span style="color: #be123c; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="vertical-align: middle; margin-left: 2px;">Học sinh chưa nhập câu trả lời.</span></span>`;
+        : `<span style="color: #000000; font-style: italic; font-weight: bold;">${crossCircleSvg(13)} <span style="margin-left: 2px;">Học sinh chưa nhập câu trả lời.</span></span>`;
 
     const refHtml =
       q.correctAnswer && String(q.correctAnswer).trim() !== ""
-        ? `<div style="margin-top: 3px; font-size: ${optSize}pt; line-height: 1.45; color: #065f46; white-space: pre-wrap; word-break: break-word;">${checkCircleSvg(13)} <strong style="color: #047857; vertical-align: middle; margin-left: 3px;">Đáp án gợi ý / Chuẩn chấm:</strong> <span style="vertical-align: middle;">${escapeHtml(q.correctAnswer)}</span></div>`
+        ? `<div style="margin-top: 3px; font-size: ${optSize}pt; line-height: 1.45; color: #000000; white-space: pre-wrap; word-break: break-word;">${checkCircleSvg(13)} <strong style="color: #000000; margin-left: 3px;">Đáp án gợi ý / Chuẩn chấm:</strong> <span>${escapeHtml(q.correctAnswer)}</span></div>`
         : "";
 
     return `
@@ -571,14 +571,14 @@ export function buildSubmissionPDFHtml({
           </div>
           <div style="width: 77%; box-sizing: border-box; padding: 6px 12px 10px 12px; display: flex; flex-direction: column;">
             <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; text-align: center; margin-bottom: 4px;">Nhận xét của giáo viên</div>
-            <div style="flex: 1; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #1d4ed8; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #000000; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
           </div>
         </div>
       </div>
 
       <div style="margin: 4px 0 8px 0; font-size: ${smallSize}pt; color: #000000;">
-        <span style="color: #047857; font-weight: bold; margin-right: 12px;">${checkCircleSvg(12)} <span style="margin-left: 2px;">Đúng: ${correct}</span></span>
-        <span style="color: #be123c; font-weight: bold; margin-right: 12px;">${crossCircleSvg(12)} <span style="margin-left: 2px;">Sai: ${wrong}</span></span>
+        <span style="color: #000000; font-weight: bold; margin-right: 12px;">${checkCircleSvg(12)} <span style="margin-left: 2px;">Đúng: ${correct}</span></span>
+        <span style="color: #000000; font-weight: bold; margin-right: 12px;">${crossCircleSvg(12)} <span style="margin-left: 2px;">Sai: ${wrong}</span></span>
         ${essayOrPractice > 0 ? `<span style="color: #b45309; font-weight: bold;">Tự luận/Thực hành: ${essayOrPractice}</span>` : ""}
       </div>
 
@@ -749,7 +749,7 @@ export function buildSubmissionDocxChildren(
                     new TextRun({
                       text: submission.feedback || "",
                       font: "Great Vibes",
-                      color: "1D4ED8",
+                      color: "000000",
                       italics: true,
                       size: 28,
                     }),
@@ -764,9 +764,11 @@ export function buildSubmissionDocxChildren(
     new Paragraph({
       spacing: { before: 80, after: 40 },
       children: [
-        new TextRun({ text: `✓ Đúng: ${correct}`, bold: true, color: "047857" }),
+        new TextRun({ text: "✓ ", bold: true, color: "059669" }),
+        new TextRun({ text: `Đúng: ${correct}`, bold: true, color: "000000" }),
         new TextRun({ text: "     |     " }),
-        new TextRun({ text: `✗ Sai: ${wrong}`, bold: true, color: "BE123C" }),
+        new TextRun({ text: "✗ ", bold: true, color: "E11D48" }),
+        new TextRun({ text: `Sai: ${wrong}`, bold: true, color: "000000" }),
         ...(essayOrPractice > 0
           ? [
               new TextRun({ text: "     |     " }),
@@ -840,11 +842,12 @@ export function buildSubmissionDocxChildren(
             indent,
             spacing: { after: 30 },
             children: [
+              new TextRun({ text: "✗ ", bold: true, color: "E11D48" }),
               new TextRun({
-                text: "✗ Học sinh chưa chọn đáp án cho câu hỏi này",
+                text: "Học sinh chưa chọn đáp án cho câu hỏi này",
                 bold: true,
                 italics: true,
-                color: "BE123C",
+                color: "000000",
               }),
             ],
           })
@@ -868,23 +871,23 @@ export function buildSubmissionDocxChildren(
           new TextRun({
             text: `${String.fromCharCode(65 + optIdx)}. `,
             bold: true,
-            color: isSelectedWrong ? "BE123C" : isOptionCorrect ? "047857" : "000000",
+            color: "000000",
           }),
           new TextRun({
             text: opt,
             bold: false,
-            color: isSelectedWrong ? "BE123C" : isOptionCorrect ? "065F46" : "000000",
+            color: "000000",
           }),
         ];
 
         if (isSelectedCorrect) {
-          optionRuns.push(new TextRun({ text: "  ✓", bold: true, color: "047857" }));
+          optionRuns.push(new TextRun({ text: "  ✓", bold: true, color: "059669", size: 28 }));
         } else if (isSelectedWrong) {
-          optionRuns.push(new TextRun({ text: "  ✗", bold: true, color: "BE123C" }));
+          optionRuns.push(new TextRun({ text: "  ✗", bold: true, color: "E11D48", size: 28 }));
         } else if (isMissedCorrect) {
           optionRuns.push(
-            new TextRun({ text: "  ✓ ", bold: true, color: "047857" }),
-            new TextRun({ text: "(Đáp án đúng)", bold: true, italics: true, color: "047857" })
+            new TextRun({ text: "  ✓ ", bold: true, color: "059669", size: 28 }),
+            new TextRun({ text: "(Đáp án đúng)", bold: true, italics: true, color: "000000" })
           );
         }
 
@@ -907,20 +910,27 @@ export function buildSubmissionDocxChildren(
             indent,
             spacing: { after: 30 },
             children: [
-              new TextRun({ text: `${i + 1}. ${opt} → `, bold: true, color: "1E293B" }),
+              new TextRun({ text: `${i + 1}. ${opt} → `, bold: true, color: "000000" }),
               new TextRun({
-                text: `${stuVal || "Chưa nối"} ${rowOk ? "✓" : "✗"}`,
+                text: `${stuVal || "Chưa nối"} `,
                 bold: true,
-                color: rowOk ? "047857" : "BE123C",
+                color: "000000",
+              }),
+              new TextRun({
+                text: rowOk ? "✓" : "✗",
+                bold: true,
+                color: rowOk ? "059669" : "E11D48",
               }),
               ...(!rowOk && corVal
                 ? [
                     new TextRun({
-                      text: `  (Đúng: ${corVal} ✓)`,
+                      text: `  (Đúng: ${corVal} `,
                       bold: true,
                       italics: true,
-                      color: "047857",
+                      color: "000000",
                     }),
+                    new TextRun({ text: "✓", bold: true, color: "059669" }),
+                    new TextRun({ text: ")", bold: true, italics: true, color: "000000" }),
                   ]
                 : []),
             ],
@@ -934,11 +944,12 @@ export function buildSubmissionDocxChildren(
             indent,
             spacing: { after: 30 },
             children: [
+              new TextRun({ text: "✗ ", bold: true, color: "E11D48" }),
               new TextRun({
-                text: "✗ Học sinh chưa sắp xếp thứ tự",
+                text: "Học sinh chưa sắp xếp thứ tự",
                 bold: true,
                 italics: true,
-                color: "BE123C",
+                color: "000000",
               }),
             ],
           }),
@@ -946,7 +957,7 @@ export function buildSubmissionDocxChildren(
             indent,
             spacing: { after: 20 },
             children: [
-              new TextRun({ text: "THỨ TỰ ĐÚNG:", bold: true, color: "047857" }),
+              new TextRun({ text: "THỨ TỰ ĐÚNG:", bold: true, color: "000000" }),
             ],
           })
         );
@@ -957,10 +968,11 @@ export function buildSubmissionDocxChildren(
               spacing: { after: 30 },
               children: [
                 new TextRun({
-                  text: `${i + 1}. ${corItem}  ✓`,
+                  text: `${i + 1}. ${corItem}  `,
                   bold: true,
-                  color: "065F46",
+                  color: "000000",
                 }),
+                new TextRun({ text: "✓", bold: true, color: "059669" }),
               ],
             })
           );
@@ -974,20 +986,27 @@ export function buildSubmissionDocxChildren(
               indent,
               spacing: { after: 30 },
               children: [
-                new TextRun({ text: `${i + 1}. `, bold: true, color: "334155" }),
+                new TextRun({ text: `${i + 1}. `, bold: true, color: "000000" }),
                 new TextRun({
-                  text: `${stuItem} ${posOk ? "✓" : "✗"}`,
+                  text: `${stuItem} `,
                   bold: true,
-                  color: posOk ? "065F46" : "BE123C",
+                  color: "000000",
+                }),
+                new TextRun({
+                  text: posOk ? "✓" : "✗",
+                  bold: true,
+                  color: posOk ? "059669" : "E11D48",
                 }),
                 ...(!posOk && corItem
                   ? [
                       new TextRun({
-                        text: `  (Đúng: ${corItem} ✓)`,
+                        text: `  (Đúng: ${corItem} `,
                         bold: true,
                         italics: true,
-                        color: "047857",
+                        color: "000000",
                       }),
+                      new TextRun({ text: "✓", bold: true, color: "059669" }),
+                      new TextRun({ text: ")", bold: true, italics: true, color: "000000" }),
                     ]
                   : []),
               ],
@@ -1009,19 +1028,27 @@ export function buildSubmissionDocxChildren(
               String(corVal).trim().toLowerCase();
           runs.push(
             new TextRun({
-              text: ` ${stuVal || "Bỏ trống"} ${blankOk ? "✓" : "✗"} `,
+              text: ` ${stuVal || "Bỏ trống"} `,
               bold: true,
-              color: blankOk ? "047857" : "BE123C",
-            })
+              color: "000000",
+            }),
+            new TextRun({
+              text: blankOk ? "✓" : "✗",
+              bold: true,
+              color: blankOk ? "059669" : "E11D48",
+            }),
+            new TextRun({ text: " " })
           );
           if (!blankOk && corVal) {
             runs.push(
               new TextRun({
-                text: `(Đúng: ${corVal} ✓) `,
+                text: `(Đúng: ${corVal} `,
                 bold: true,
                 italics: true,
-                color: "047857",
-              })
+                color: "000000",
+              }),
+              new TextRun({ text: "✓", bold: true, color: "059669" }),
+              new TextRun({ text: ") ", bold: true, italics: true, color: "000000" })
             );
           }
         }
@@ -1051,16 +1078,18 @@ export function buildSubmissionDocxChildren(
           indent,
           spacing: { after: 30 },
           children: [
-            new TextRun({ text: "Bài làm của học sinh: ", bold: true, color: "334155" }),
-            new TextRun({
-              text:
-                answer && String(answer).trim() !== ""
-                  ? String(answer)
-                  : "✗ Học sinh chưa nhập câu trả lời.",
-              italics: !answer || String(answer).trim() === "",
-              bold: !answer || String(answer).trim() === "",
-              color: !answer || String(answer).trim() === "" ? "BE123C" : "0F172A",
-            }),
+            new TextRun({ text: "Bài làm của học sinh: ", bold: true, color: "000000" }),
+            ...(answer && String(answer).trim() !== ""
+              ? [new TextRun({ text: String(answer), color: "000000" })]
+              : [
+                  new TextRun({ text: "✗ ", bold: true, color: "E11D48" }),
+                  new TextRun({
+                    text: "Học sinh chưa nhập câu trả lời.",
+                    italics: true,
+                    bold: true,
+                    color: "000000",
+                  }),
+                ]),
           ],
         })
       );
@@ -1070,8 +1099,9 @@ export function buildSubmissionDocxChildren(
             indent,
             spacing: { after: 30 },
             children: [
-              new TextRun({ text: "✓ Đáp án gợi ý / Chuẩn chấm: ", bold: true, color: "047857" }),
-              new TextRun({ text: String(q.correctAnswer), color: "065F46" }),
+              new TextRun({ text: "✓ ", bold: true, color: "059669" }),
+              new TextRun({ text: "Đáp án gợi ý / Chuẩn chấm: ", bold: true, color: "000000" }),
+              new TextRun({ text: String(q.correctAnswer), color: "000000" }),
             ],
           })
         );

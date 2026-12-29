@@ -35,3 +35,8 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #5A634D;
 }
+
+/* Keep html2canvas FontMetrics 1x1 baseline probe inline (Tailwind v4 preflight sets img { display: block }) */
+body > div > img[width="1"][height="1"] {
+  display: inline !important;
+}

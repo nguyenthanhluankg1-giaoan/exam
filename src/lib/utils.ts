@@ -21,12 +21,35 @@ export function shuffleReorderItems(items: string[]): string[] {
     return copy;
   };
 
-  // Try random Fisher-Yates shuffles to get a full derangement (0 items at original index)
-  for (let attempt = 0; attempt < 40; attempt++) {
+  const isCyclicRotation = (candidate: string[]): boolean => {
+    const cNorm = candidate.map((v) => v.trim());
+    for (let shift = 1; shift < n; shift++) {
+      let matches = true;
+      for (let i = 0; i < n; i++) {
+        if (cNorm[i] !== normalized[(i + shift) % n]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) return true;
+    }
+    return false;
+  };
+
+  // Try random Fisher-Yates shuffles: prefer non-cyclic derangements when n >= 4
+  // so dragging the first correct item to the top doesn't automatically align every other item.
+  let firstDerangement: string[] | null = null;
+  for (let attempt = 0; attempt < 60; attempt++) {
     const candidate = shuffleOnce(items);
-    if (candidate.every((val, idx) => val.trim() !== normalized[idx])) {
+    const isDerangement = candidate.every((val, idx) => val.trim() !== normalized[idx]);
+    if (!isDerangement) continue;
+    if (!firstDerangement) firstDerangement = candidate;
+    if (n < 4 || !isCyclicRotation(candidate)) {
       return candidate;
     }
+  }
+  if (firstDerangement) {
+    return firstDerangement;
   }
 
   // Fallback: try deterministic cyclic shifts that produce a full derangement
@@ -61,5 +84,19 @@ export function shuffleReorderItems(items: string[]): string[] {
   }
 
   return fallback;
+}
+
+/**
+ * Generates stable, unique draggableId/key values tied to item content (plus duplicate occurrence index)
+ * so @hello-pangea/dnd keeps tracking the exact DOM element during repeated reorders.
+ */
+export function getStableReorderIds(items: string[], prefix: string): string[] {
+  const counts = new Map<string, number>();
+  return items.map((item) => {
+    const normalized = String(item ?? "");
+    const occ = counts.get(normalized) ?? 0;
+    counts.set(normalized, occ + 1);
+    return `${prefix}::${encodeURIComponent(normalized)}::${occ}`;
+  });
 }
 

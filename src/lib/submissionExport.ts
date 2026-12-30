@@ -45,6 +45,84 @@ export function calculateExamTotalPoints(exam: Exam | null | undefined): number 
   return Math.round(exam.questions.reduce((sum, q) => sum + Number(q.points || 0), 0) * 100) / 100;
 }
 
+export interface QuestionScoreBreakdown {
+  correctParts: number;
+  totalParts: number;
+  earnedPoints: number;
+  rawEarnedPoints: number;
+}
+
+export function getQuestionScoreBreakdown(
+  q: Question,
+  answer: any,
+  manualGrade?: number
+): QuestionScoreBreakdown {
+  const maxPoints = Number(q.points || 0);
+
+  if (manualGrade !== undefined) {
+    const manual = Number(manualGrade);
+    return {
+      correctParts: manual >= maxPoints ? 1 : 0,
+      totalParts: 1,
+      earnedPoints: Math.round(manual * 100) / 100,
+      rawEarnedPoints: manual,
+    };
+  }
+
+  if (q.type === "reorder") {
+    const correctItems = Array.isArray(q.options) ? q.options : [];
+    const totalParts = correctItems.length;
+    if (totalParts === 0 || !Array.isArray(answer) || answer.length === 0) {
+      return { correctParts: 0, totalParts, earnedPoints: 0, rawEarnedPoints: 0 };
+    }
+    let correctParts = 0;
+    for (let i = 0; i < totalParts; i++) {
+      if (String(answer[i] ?? "").trim() === String(correctItems[i] ?? "").trim()) {
+        correctParts += 1;
+      }
+    }
+    const rawEarnedPoints = (correctParts / totalParts) * maxPoints;
+    return {
+      correctParts,
+      totalParts,
+      earnedPoints: Math.round(rawEarnedPoints * 100) / 100,
+      rawEarnedPoints,
+    };
+  }
+
+  if (q.type === "drag_and_drop") {
+    const keys = Object.keys(q.correctAnswer || {});
+    const totalParts = keys.length;
+    if (totalParts === 0 || !answer || typeof answer !== "object") {
+      return { correctParts: 0, totalParts, earnedPoints: 0, rawEarnedPoints: 0 };
+    }
+    let correctParts = 0;
+    keys.forEach((k) => {
+      const stu = String(answer?.[k] ?? "").trim().toLowerCase();
+      const cor = String(q.correctAnswer[k] ?? "").trim().toLowerCase();
+      if (stu !== "" && stu === cor) {
+        correctParts += 1;
+      }
+    });
+    const rawEarnedPoints = (correctParts / totalParts) * maxPoints;
+    return {
+      correctParts,
+      totalParts,
+      earnedPoints: Math.round(rawEarnedPoints * 100) / 100,
+      rawEarnedPoints,
+    };
+  }
+
+  const { isCorrect } = evaluateQuestion(q, answer);
+  const rawEarnedPoints = isCorrect ? maxPoints : 0;
+  return {
+    correctParts: isCorrect ? 1 : 0,
+    totalParts: 1,
+    earnedPoints: Math.round(rawEarnedPoints * 100) / 100,
+    rawEarnedPoints,
+  };
+}
+
 export function calculateRawSubmissionScore(
   questions: Question[],
   answers: Record<string, any>,
@@ -57,10 +135,7 @@ export function calculateRawSubmissionScore(
       rawScore += Number(manual);
       return;
     }
-    const { isCorrect } = evaluateQuestion(q, answers?.[q.id]);
-    if (isCorrect) {
-      rawScore += Number(q.points || 0);
-    }
+    rawScore += getQuestionScoreBreakdown(q, answers?.[q.id]).rawEarnedPoints;
   });
   return roundScore(rawScore);
 }
@@ -122,9 +197,15 @@ export function evaluateQuestion(
   }
 
   if (q.type === "reorder") {
+    const correctItems = Array.isArray(q.options) ? q.options : [];
     const isUnanswered = !Array.isArray(answer) || answer.length === 0;
     const isCorrect =
-      !isUnanswered && JSON.stringify(answer) === JSON.stringify(q.options);
+      !isUnanswered &&
+      correctItems.length > 0 &&
+      answer.length === correctItems.length &&
+      correctItems.every(
+        (item, i) => String(answer[i] ?? "").trim() === String(item ?? "").trim()
+      );
     return { isCorrect, isUnanswered };
   }
 
@@ -478,9 +559,14 @@ function renderPdfQuestionCard(
           ? ` <span style="color: #4338ca; font-size: ${smallSize}pt; font-weight: bold;">[Chọn nhiều]</span>`
           : "";
 
+  const isPartialType = q.type === "reorder" || q.type === "drag_and_drop";
+  const partialBreakdown = isPartialType ? getQuestionScoreBreakdown(q, answer, manualGrade) : null;
+
   const statusLabel = isEssayOrPractice
     ? ` <span style="color: ${manualGrade !== undefined ? "#1d4ed8" : "#64748b"}; font-size: ${smallSize}pt; font-weight: bold;">— ${manualGrade !== undefined ? `Đã chấm: ${manualGrade}/${q.points}đ` : "Chưa chấm"}</span>`
-    : "";
+    : partialBreakdown && partialBreakdown.totalParts > 0
+      ? ` <span style="color: #000000; font-size: ${smallSize}pt; font-weight: bold;">— Đúng ${partialBreakdown.correctParts}/${partialBreakdown.totalParts} ý: ${formatPoints(partialBreakdown.earnedPoints)}/${formatPoints(q.points)}đ</span>`
+      : "";
 
   const headerText = q.type === "drag_and_drop" ? "Điền từ vào chỗ trống" : escapeHtml(q.text);
 
@@ -567,7 +653,7 @@ export function buildSubmissionPDFHtml({
         <div style="display: flex; width: 100%; min-height: 92px; box-sizing: border-box;">
           <div style="width: 23%; border-right: 1px solid #000; box-sizing: border-box; padding: 6px 8px 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;">
             <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; margin-bottom: 6px;">Điểm</div>
-            <div style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26pt; font-weight: bold; line-height: 1; padding-bottom: 6px;">${formatScore(submission.score)}</div>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26pt; font-weight: bold; line-height: 1; padding-bottom: 6px;">${formatScore(calculateRawSubmissionScore(exam.questions, submission.answers, submission.manualGrades))}</div>
           </div>
           <div style="width: 77%; box-sizing: border-box; padding: 6px 12px 10px 12px; display: flex; flex-direction: column;">
             <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; text-align: center; margin-bottom: 4px;">Nhận xét của giáo viên</div>
@@ -605,7 +691,9 @@ export function buildSubmissionDocxChildren(
     "Trường Tiểu học Thạnh Yên 1";
   const className = classes.find((c) => c.id === submission.classId)?.name || "...";
   const headerExamTitle = formatExamHeaderTitle(exam.title, academicYearName);
-  const score = formatScore(submission.score);
+  const score = formatScore(
+    calculateRawSubmissionScore(exam.questions, submission.answers, submission.manualGrades)
+  );
   const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
   const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 
@@ -789,12 +877,21 @@ export function buildSubmissionDocxChildren(
     const isEssayOrPractice = q.type === "essay" || q.type === "practice";
     const { isUnanswered } = evaluateQuestion(q, answer, manualGrade);
 
+    const isPartialType = q.type === "reorder" || q.type === "drag_and_drop";
+    const partialBreakdown = isPartialType ? getQuestionScoreBreakdown(q, answer, manualGrade) : null;
+
     const statusText = isEssayOrPractice
       ? manualGrade !== undefined
         ? ` — Đã chấm: ${manualGrade}/${q.points}đ`
         : " — Chưa chấm"
-      : "";
-    const statusColor = manualGrade !== undefined ? "1D4ED8" : "64748B";
+      : partialBreakdown && partialBreakdown.totalParts > 0
+        ? ` — Đúng ${partialBreakdown.correctParts}/${partialBreakdown.totalParts} ý: ${formatPoints(partialBreakdown.earnedPoints)}/${formatPoints(q.points)}đ`
+        : "";
+    const statusColor = isEssayOrPractice
+      ? manualGrade !== undefined
+        ? "1D4ED8"
+        : "64748B"
+      : "000000";
     const typeText =
       q.type === "essay"
         ? " [Tự luận]"

@@ -355,9 +355,14 @@ export default function SubmissionViewer() {
     return fallbackIndex + 1;
   };
 
+  const getEffectiveScore = (sub: Submission): number =>
+    selectedExam
+      ? calculateRawSubmissionScore(selectedExam.questions, sub.answers, sub.manualGrades)
+      : Number(sub.score || 0);
+
   // Stats calculation
   const averageScore = sortedDisplaySubmissions.length > 0 
-    ? parseFloat((sortedDisplaySubmissions.reduce((acc, curr) => acc + curr.score, 0) / sortedDisplaySubmissions.length).toFixed(2)) 
+    ? parseFloat((sortedDisplaySubmissions.reduce((acc, curr) => acc + getEffectiveScore(curr), 0) / sortedDisplaySubmissions.length).toFixed(2)) 
     : 0;
 
   const getCompletionStats = () => {
@@ -488,7 +493,7 @@ export default function SubmissionViewer() {
                   <td style="border: 1px solid #ddd; padding: 8px;">${pdfSchoolName.trim() || sub.schoolName || "N/A"}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${sub.studentName}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${cls ? cls.name : "N/A"}</td>
-                  <td style="border: 1px solid #ddd; padding: 8px;">${formatScore(sub.score)}</td>
+                  <td style="border: 1px solid #ddd; padding: 8px;">${formatScore(getEffectiveScore(sub))}</td>
                   <td style="border: 1px solid #ddd; padding: 8px;">${format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM HH:mm")}</td>
                 </tr>
               `;
@@ -695,7 +700,7 @@ export default function SubmissionViewer() {
           new TableCell({ children: [new Paragraph({ text: pdfSchoolName.trim() || sub.schoolName || "N/A" })] }),
           new TableCell({ children: [new Paragraph({ text: sub.studentName })] }),
           new TableCell({ children: [new Paragraph({ text: className })] }),
-          new TableCell({ children: [new Paragraph({ text: formatScore(sub.score) })] }),
+          new TableCell({ children: [new Paragraph({ text: formatScore(getEffectiveScore(sub)) })] }),
           new TableCell({ children: [new Paragraph({ text: format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM HH:mm") })] }),
         ],
       });
@@ -772,7 +777,7 @@ export default function SubmissionViewer() {
       "Trường": pdfSchoolName.trim() || sub.schoolName || "N/A",
       "Học sinh": sub.studentName,
       "Lớp": classes.find(c => c.id === sub.classId)?.name || "N/A",
-      "Điểm số": roundScore(sub.score),
+      "Điểm số": roundScore(getEffectiveScore(sub)),
       "Tổng điểm": calculateExamTotalPoints(selectedExam),
       "Thời gian nộp": format(sub.submittedAt instanceof Date ? sub.submittedAt : (sub.submittedAt as any).toDate(), "dd/MM/yyyy HH:mm")
     }));
@@ -989,7 +994,13 @@ export default function SubmissionViewer() {
 
   const generateAutoFeedback = () => {
     if (!selectedSubmission) return;
-    const score = Number(selectedSubmission.score);
+    const score = selectedExam
+      ? calculateRawSubmissionScore(
+          selectedExam.questions,
+          isEditing ? editingAnswers : selectedSubmission.answers,
+          isEditing ? editingManualGrades : selectedSubmission.manualGrades
+        )
+      : Number(selectedSubmission.score);
 
     if (commentTemplates.length === 0) {
       showFeedbackNotice("Chưa có mẫu nhận xét nào. Vui lòng thêm mẫu ở mục Quản lý mẫu nhận xét tự động.");
@@ -1062,7 +1073,7 @@ export default function SubmissionViewer() {
         skippedExisting += 1;
         return;
       }
-      const score = Number(sub.score);
+      const score = getEffectiveScore(sub);
       const matching = commentTemplates.filter((t) => score >= t.minScore && score <= t.maxScore);
       if (matching.length === 0) {
         unmatchedCount += 1;
@@ -1833,13 +1844,14 @@ export default function SubmissionViewer() {
                             <td className="px-6 py-3.5">
                               {(() => {
                                 const examTotal = calculateExamTotalPoints(selectedExam);
-                                const ratio = examTotal > 0 ? Number(sub.score) / examTotal : 0;
+                                const effectiveScore = getEffectiveScore(sub);
+                                const ratio = examTotal > 0 ? effectiveScore / examTotal : 0;
                                 return (
                                   <span className={cn(
                                     "px-2 py-0.5 rounded-full text-[10px] font-bold",
                                     ratio >= 0.8 ? "bg-emerald-100 text-emerald-700" : ratio >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"
                                   )}>
-                                    {formatScore(sub.score)}{examTotal > 0 && examTotal !== 10 ? ` / ${formatPoints(examTotal)}` : ""}
+                                    {formatScore(effectiveScore)}{examTotal > 0 && examTotal !== 10 ? ` / ${formatPoints(examTotal)}` : ""}
                                   </span>
                                 );
                               })()}

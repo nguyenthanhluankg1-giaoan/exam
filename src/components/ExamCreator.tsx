@@ -2,10 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { collection, addDoc, query, where, getDocs, Timestamp, updateDoc, doc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
 import { Class, Question, QuestionType, Exam } from "../types";
-import { Plus, Trash2, Save, Sparkles, AlertCircle, ChevronDown, ChevronUp, FilePlus, Pencil, CheckCircle2, Eye, X, ArrowRight, GripVertical, Calendar, Upload, FileText } from "lucide-react";
+import { Plus, Trash2, Save, Sparkles, AlertCircle, ChevronDown, ChevronUp, FilePlus, Pencil, CheckCircle2, Eye, X, ArrowRight, ArrowUp, ArrowDown, GripVertical, Calendar, Upload, FileText } from "lucide-react";
 import { motion } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
-import { cn, shuffleReorderItems } from "../lib/utils";
+import { cn, shuffleReorderItems, getStableReorderIds } from "../lib/utils";
+import { getQuestionScoreBreakdown } from "../lib/submissionExport";
 import { useAcademicYear } from "../lib/AcademicYearContext";
 import { parseDocxExamFile, ParsedDocxQuestion } from "../lib/docxExamParser";
 import DocxImportModal from "./DocxImportModal";
@@ -177,16 +178,19 @@ const QuestionItem: React.FC<QuestionItemProps> = ({ q, index, removeQuestion, u
             
             <DragDropContext onDragEnd={(result) => onDragEnd(result, q.id, true)}>
               <Droppable droppableId={`creator-reorder-${q.id}`}>
-                {(provided) => (
-                  <div 
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className="space-y-2"
-                  >
-                    {q.options!.map((opt, i) => {
-                      const DraggableAny = Draggable as any;
-                      return (
-                        <DraggableAny key={`${q.id}-dr-item-${i}`} draggableId={`${q.id}-dr-item-${i}`} index={i}>
+                {(provided) => {
+                  const stableIds = getStableReorderIds(q.options!, `creator-reorder-${q.id}`);
+                  return (
+                    <div
+                      {...provided.droppableProps}
+                      ref={provided.innerRef}
+                      className="space-y-2"
+                    >
+                      {q.options!.map((opt, i) => {
+                        const DraggableAny = Draggable as any;
+                        const dragId = stableIds[i];
+                        return (
+                          <DraggableAny key={dragId} draggableId={dragId} index={i}>
                           {(provided: any, snapshot: any) => (
                             <div
                               ref={provided.innerRef}
@@ -233,9 +237,10 @@ const QuestionItem: React.FC<QuestionItemProps> = ({ q, index, removeQuestion, u
                         </DraggableAny>
                       );
                     })}
-                    {provided.placeholder}
-                  </div>
-                )}
+                      {provided.placeholder}
+                    </div>
+                  );
+                }}
               </Droppable>
             </DragDropContext>
             
@@ -390,7 +395,7 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
   };
 
   const onDragEnd = (result: DropResult, questionId: string, isCreator: boolean) => {
-    if (!result.destination) return;
+    if (!result.destination || result.destination.index === result.source.index) return;
 
     if (isCreator) {
       const q = questions.find(item => item.id === questionId);
@@ -413,6 +418,15 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
     }
   };
 
+  const handlePreviewReorderMove = (q: Question, fromIdx: number, toIdx: number) => {
+    const current = (testAnswers[q.id] as string[]) || shuffledPreviewReorder[q.id] || q.options || [];
+    if (toIdx < 0 || toIdx >= current.length) return;
+    const next = [...current];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    handlePreviewAnswer(q.id, next);
+  };
+
   const calculateTestScore = () => {
     let score = 0;
     questions.forEach((q) => {
@@ -429,17 +443,11 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
           if (studentAnswer?.[opt] !== q.matchingOptions?.[idx]) allCorrect = false;
         });
         if (allCorrect && Object.keys(studentAnswer || {}).length === (q.options?.length || 0)) score += q.points;
-      } else if (q.type === "reorder") {
-        if (JSON.stringify(studentAnswer) === JSON.stringify(q.options)) score += q.points;
-      } else if (q.type === "drag_and_drop") {
-        let allCorrect = true;
-        Object.keys(q.correctAnswer || {}).forEach((key) => {
-          if (String(studentAnswer?.[key]).trim().toLowerCase() !== String(q.correctAnswer[key]).trim().toLowerCase()) allCorrect = false;
-        });
-        if (allCorrect) score += q.points;
+      } else if (q.type === "reorder" || q.type === "drag_and_drop") {
+        score += getQuestionScoreBreakdown(q, studentAnswer).rawEarnedPoints;
       }
     });
-    setTestScore(score);
+    setTestScore(Math.round(score * 100) / 100);
   };
 
   const handlePreviewAnswer = (questionId: string, answer: any) => {
@@ -881,54 +889,84 @@ export default function ExamCreator({ initialExam, onSaveSuccess }: { initialExa
                   {q.type === "reorder" && q.options && (
                     <DragDropContext onDragEnd={(result) => onDragEnd(result, q.id, false)}>
                       <Droppable droppableId={`preview-reorder-${q.id}`}>
-                        {(provided) => (
-                          <div 
-                            {...provided.droppableProps}
-                            ref={provided.innerRef}
-                            className="space-y-2"
-                          >
-                            {(previewMode === "view" ? q.options : (testAnswers[q.id] || shuffledPreviewReorder[q.id] || q.options)).map((opt: string, optIdx: number) => {
-                              const DraggableAny = Draggable as any;
-                              return (
-                                <DraggableAny 
-                                  key={`preview-${q.id}-${optIdx}`} 
-                                  draggableId={`preview-item-${q.id}-${optIdx}`} 
-                                  index={optIdx}
-                                  isDragDisabled={previewMode === "view"}
-                                >
-                                  {(provided: any, snapshot: any) => (
-                                    <div 
-                                      ref={provided.innerRef}
-                                      {...provided.draggableProps}
-                                      {...provided.dragHandleProps}
-                                      className={cn(
-                                        "p-4 rounded-xl text-sm font-bold flex items-center justify-between border-2 transition-all shadow-sm",
-                                        snapshot.isDragging ? "scale-[1.02] shadow-xl z-[101]" : "",
-                                        previewMode === "view" ? "bg-emerald-50 border-emerald-100 text-emerald-700" : "bg-white border-slate-100 hover:border-blue-200"
-                                      )}
-                                    >
-                                      <div className="flex items-center gap-4">
+                        {(provided) => {
+                          const previewItems: string[] = previewMode === "view" ? q.options! : (testAnswers[q.id] || shuffledPreviewReorder[q.id] || q.options!);
+                          const stableIds = getStableReorderIds(previewItems, `preview-reorder-${q.id}`);
+                          return (
+                            <div
+                              {...provided.droppableProps}
+                              ref={provided.innerRef}
+                              className="space-y-2"
+                            >
+                              {previewItems.map((opt: string, optIdx: number) => {
+                                const DraggableAny = Draggable as any;
+                                const dragId = stableIds[optIdx];
+                                return (
+                                  <DraggableAny
+                                    key={dragId}
+                                    draggableId={dragId}
+                                    index={optIdx}
+                                    isDragDisabled={previewMode === "view"}
+                                  >
+                                    {(provided: any, snapshot: any) => (
+                                      <div
+                                        ref={provided.innerRef}
+                                        {...provided.draggableProps}
+                                        className={cn(
+                                          "p-4 rounded-xl text-sm font-bold flex items-center justify-between gap-2 border-2 transition-all shadow-sm",
+                                          snapshot.isDragging ? "scale-[1.02] shadow-xl z-[101]" : "",
+                                          previewMode === "view" ? "bg-emerald-50 border-emerald-100 text-emerald-700" : "bg-white border-slate-100 hover:border-blue-200"
+                                        )}
+                                      >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                          {previewMode === "test" && (
+                                            <div
+                                              {...provided.dragHandleProps}
+                                              className="p-1 text-slate-400 hover:text-blue-600 cursor-grab active:cursor-grabbing shrink-0"
+                                              title="Kéo để sắp xếp"
+                                            >
+                                              <GripVertical size={16} />
+                                            </div>
+                                          )}
+                                          <span className={cn(
+                                            "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0",
+                                            previewMode === "view" ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"
+                                          )}>
+                                            {optIdx + 1}
+                                          </span>
+                                          <span className="break-words">{opt}</span>
+                                        </div>
                                         {previewMode === "test" && (
-                                          <div className="text-slate-300">
-                                            <GripVertical size={16} />
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              disabled={optIdx === 0}
+                                              onClick={() => handlePreviewReorderMove(q, optIdx, optIdx - 1)}
+                                              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                              title="Di chuyển lên"
+                                            >
+                                              <ArrowUp size={14} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={optIdx === previewItems.length - 1}
+                                              onClick={() => handlePreviewReorderMove(q, optIdx, optIdx + 1)}
+                                              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                              title="Di chuyển xuống"
+                                            >
+                                              <ArrowDown size={14} />
+                                            </button>
                                           </div>
                                         )}
-                                        <span className={cn(
-                                          "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black",
-                                          previewMode === "view" ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"
-                                        )}>
-                                          {optIdx + 1}
-                                        </span>
-                                        {opt}
                                       </div>
-                                    </div>
-                                  )}
-                                </DraggableAny>
-                              );
-                            })}
-                            {provided.placeholder}
-                          </div>
-                        )}
+                                    )}
+                                  </DraggableAny>
+                                );
+                              })}
+                              {provided.placeholder}
+                            </div>
+                          );
+                        }}
                       </Droppable>
                     </DragDropContext>
                   )}

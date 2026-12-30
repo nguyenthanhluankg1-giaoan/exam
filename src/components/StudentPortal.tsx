@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { collection, query, getDocs, doc, getDoc, addDoc, Timestamp, where } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../lib/firebase";
 import { Class, Exam, Student, Submission, Question } from "../types";
-import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock, BookOpen } from "lucide-react";
+import { GraduationCap, ArrowRight, CheckCircle2, ChevronLeft, Send, ClipboardList, XCircle, School, GripVertical, Sparkles, ShieldAlert, Maximize2, Lock, BookOpen, ArrowUp, ArrowDown } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { motion } from "motion/react";
-import { cn, shuffleReorderItems } from "../lib/utils";
+import { cn, shuffleReorderItems, getStableReorderIds } from "../lib/utils";
 import { calculateRawSubmissionScore } from "../lib/submissionExport";
 
 const isFullscreenActive = (): boolean => {
@@ -760,12 +760,25 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
   }
 
   const onDragEnd = (question: Question & { shuffledReorderOptions?: string[] }, result: DropResult) => {
-    if (!result.destination) return;
+    if (!result.destination || result.destination.index === result.source.index) return;
 
     const current = answers[question.id] || question.shuffledReorderOptions || question.options || [];
     const next = Array.from(current);
     const [reorderedItem] = next.splice(result.source.index, 1);
     next.splice(result.destination.index, 0, reorderedItem);
+    handleAnswer(question.id, next);
+  };
+
+  const handleReorderMove = (
+    question: Question & { shuffledReorderOptions?: string[] },
+    fromIdx: number,
+    toIdx: number
+  ) => {
+    const current = answers[question.id] || question.shuffledReorderOptions || question.options || [];
+    if (toIdx < 0 || toIdx >= current.length) return;
+    const next = Array.from(current);
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
     handleAnswer(question.id, next);
   };
 
@@ -1066,41 +1079,69 @@ function ExamTaker({ exam, student, classId, onComplete }: { exam: Exam, student
 
                         <DragDropContext onDragEnd={(result) => onDragEnd(question, result)}>
                           <Droppable droppableId={`student-reorder-${question.id}`}>
-                            {(provided) => (
-                              <div 
-                                {...provided.droppableProps}
-                                ref={provided.innerRef}
-                                className="space-y-2.5"
-                              >
-                                {(answers[question.id] || question.shuffledReorderOptions || question.options || []).map((opt: string, i: number) => {
-                                  const DraggableAny = Draggable as any;
-                                  return (
-                                    <DraggableAny key={`${question.id}-dr-item-${i}`} draggableId={`${question.id}-dr-item-${i}`} index={i}>
-                                      {(provided: any, snapshot: any) => (
-                                        <div
-                                          ref={provided.innerRef}
-                                          {...provided.draggableProps}
-                                          {...provided.dragHandleProps}
-                                          className={cn(
-                                            "bg-white border-2 p-4 rounded-2xl flex items-center gap-4 transition-all shadow-sm",
-                                            snapshot.isDragging ? "border-blue-500 ring-4 ring-blue-500/10 scale-[1.01] shadow-xl z-50" : "border-slate-100 hover:border-blue-200"
-                                          )}
-                                        >
-                                          <div className="text-slate-300">
-                                            <GripVertical size={18} />
+                            {(provided) => {
+                              const currentItems: string[] = answers[question.id] || question.shuffledReorderOptions || question.options || [];
+                              const stableIds = getStableReorderIds(currentItems, `student-reorder-${question.id}`);
+                              return (
+                                <div
+                                  {...provided.droppableProps}
+                                  ref={provided.innerRef}
+                                  className="space-y-2.5"
+                                >
+                                  {currentItems.map((opt: string, i: number) => {
+                                    const DraggableAny = Draggable as any;
+                                    const dragId = stableIds[i];
+                                    return (
+                                      <DraggableAny key={dragId} draggableId={dragId} index={i}>
+                                        {(provided: any, snapshot: any) => (
+                                          <div
+                                            ref={provided.innerRef}
+                                            {...provided.draggableProps}
+                                            className={cn(
+                                              "bg-white border-2 p-3.5 sm:p-4 rounded-2xl flex items-center gap-3 transition-all shadow-sm",
+                                              snapshot.isDragging ? "border-blue-500 ring-4 ring-blue-500/10 scale-[1.01] shadow-xl z-50" : "border-slate-100 hover:border-blue-200"
+                                            )}
+                                          >
+                                            <div
+                                              {...provided.dragHandleProps}
+                                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-grab active:cursor-grabbing shrink-0"
+                                              title="Nhấn giữ và kéo để sắp xếp"
+                                            >
+                                              <GripVertical size={18} />
+                                            </div>
+                                            <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-black shrink-0">
+                                              {i + 1}
+                                            </span>
+                                            <span className="flex-1 text-base font-bold text-slate-700 break-words">{opt}</span>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              <button
+                                                type="button"
+                                                disabled={i === 0}
+                                                onClick={() => handleReorderMove(question, i, i - 1)}
+                                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                                title="Di chuyển lên"
+                                              >
+                                                <ArrowUp size={15} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={i === currentItems.length - 1}
+                                                onClick={() => handleReorderMove(question, i, i + 1)}
+                                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 disabled:opacity-30 transition-all"
+                                                title="Di chuyển xuống"
+                                              >
+                                                <ArrowDown size={15} />
+                                              </button>
+                                            </div>
                                           </div>
-                                          <span className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-black shrink-0">
-                                            {i + 1}
-                                          </span>
-                                          <span className="text-base font-bold text-slate-700">{opt}</span>
-                                        </div>
-                                      )}
-                                    </DraggableAny>
-                                  );
-                                })}
-                                {provided.placeholder}
-                              </div>
-                            )}
+                                        )}
+                                      </DraggableAny>
+                                    );
+                                  })}
+                                  {provided.placeholder}
+                                </div>
+                              );
+                            }}
                           </Droppable>
                         </DragDropContext>
                       </div>

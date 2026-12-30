@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { DragDropContext, Draggable, Droppable, DropResult } from "@hello-pangea/dnd";
 import { Class, Exam, Submission } from "../types";
-import { cn } from "../lib/utils";
+import { cn, getStableReorderIds } from "../lib/utils";
 import {
   calculateExamTotalPoints,
   calculateRawSubmissionScore,
@@ -28,6 +28,7 @@ import {
   formatPoints,
   formatScore,
   getOptionCorrectState,
+  getQuestionScoreBreakdown,
 } from "../lib/submissionExport";
 
 interface SubmissionReviewModalProps {
@@ -100,9 +101,11 @@ export default function SubmissionReviewModal({
   }, [questions, isEditing, editingAnswers, editingManualGrades, selectedSubmission]);
 
   const displayedScore = useMemo(() => {
-    if (!isEditing) return selectedSubmission.score;
-    return calculateRawSubmissionScore(questions, editingAnswers, editingManualGrades);
-  }, [isEditing, selectedSubmission.score, questions, editingAnswers, editingManualGrades]);
+    if (!selectedExam) return selectedSubmission.score;
+    const activeAnswers = isEditing ? editingAnswers : selectedSubmission.answers;
+    const activeManual = isEditing ? editingManualGrades : selectedSubmission.manualGrades;
+    return calculateRawSubmissionScore(questions, activeAnswers, activeManual);
+  }, [selectedExam, isEditing, selectedSubmission, questions, editingAnswers, editingManualGrades]);
 
   const effectiveMode = isEditing ? "all" : reviewMode;
   const visibleQuestions =
@@ -138,7 +141,7 @@ export default function SubmissionReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-3 md:p-6">
-      <div className="bg-white rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-300">
+      <div className="bg-white rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in duration-200">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 bg-slate-50/70">
           <div className="min-w-0">
@@ -333,6 +336,8 @@ export default function SubmissionReviewModal({
             const answer = isEditing ? editingAnswers[q.id] : selectedSubmission.answers[q.id];
             const manualGrade = isEditing ? editingManualGrades[q.id] : selectedSubmission.manualGrades?.[q.id];
             const isEssayOrPractice = q.type === "essay" || q.type === "practice";
+            const isPartialType = q.type === "reorder" || q.type === "drag_and_drop";
+            const partialBreakdown = isPartialType ? getQuestionScoreBreakdown(q, answer, manualGrade) : null;
             const { isUnanswered } = evaluateQuestion(q, answer, manualGrade);
 
             return (
@@ -389,6 +394,11 @@ export default function SubmissionReviewModal({
                         )}
                       >
                         — {manualGrade !== undefined ? `Đã chấm: ${manualGrade}/${q.points}đ` : "Chưa chấm"}
+                      </span>
+                    )}
+                    {!isEditing && partialBreakdown && partialBreakdown.totalParts > 0 && (
+                      <span className="font-sans text-xs font-bold ml-2 whitespace-nowrap text-slate-700">
+                        — Đúng {partialBreakdown.correctParts}/{partialBreakdown.totalParts} ý: {formatPoints(partialBreakdown.earnedPoints)}/{formatPoints(q.points)}đ
                       </span>
                     )}
                   </h4>
@@ -623,12 +633,11 @@ export default function SubmissionReviewModal({
                                 ) : isAllCorrect ? (
                                   <span className="text-emerald-700 inline-flex items-center gap-1">
                                     <Check size={14} strokeWidth={3} />
-                                    Đang khớp đúng thứ tự đáp án
+                                    Đúng {partialBreakdown?.correctParts}/{partialBreakdown?.totalParts} ý — {formatPoints(partialBreakdown?.earnedPoints || 0)}/{formatPoints(q.points)}đ
                                   </span>
                                 ) : (
-                                  <span className="text-rose-700 inline-flex items-center gap-1">
-                                    <X size={14} strokeWidth={3} />
-                                    Chưa khớp hoàn toàn — kéo thả hoặc bấm mũi tên để điều chỉnh
+                                  <span className="text-slate-700 inline-flex items-center gap-1">
+                                    Đúng {partialBreakdown?.correctParts ?? 0}/{partialBreakdown?.totalParts ?? q.options!.length} ý ({formatPoints(partialBreakdown?.earnedPoints ?? 0)}/{formatPoints(q.points)}đ) — kéo thả hoặc bấm mũi tên để điều chỉnh
                                   </span>
                                 )}
                               </div>
@@ -667,21 +676,24 @@ export default function SubmissionReviewModal({
                               }
                             >
                               <Droppable droppableId={`review-edit-reorder-${q.id}`}>
-                                {(provided) => (
-                                  <div
-                                    {...provided.droppableProps}
-                                    ref={provided.innerRef}
-                                    className="space-y-2"
-                                  >
-                                    {currentItems.map((item, i) => {
-                                      const posOk = hasStudentOrder && item === q.options?.[i];
-                                      const DraggableAny = Draggable as any;
-                                      return (
-                                        <DraggableAny
-                                          key={`review-reorder-${q.id}-${i}`}
-                                          draggableId={`review-reorder-item-${q.id}-${i}`}
-                                          index={i}
-                                        >
+                                {(provided) => {
+                                  const stableIds = getStableReorderIds(currentItems, `review-reorder-${q.id}`);
+                                  return (
+                                    <div
+                                      {...provided.droppableProps}
+                                      ref={provided.innerRef}
+                                      className="space-y-2"
+                                    >
+                                      {currentItems.map((item, i) => {
+                                        const posOk = hasStudentOrder && String(item ?? "").trim() === String(q.options?.[i] ?? "").trim();
+                                        const DraggableAny = Draggable as any;
+                                        const dragId = stableIds[i];
+                                        return (
+                                          <DraggableAny
+                                            key={dragId}
+                                            draggableId={dragId}
+                                            index={i}
+                                          >
                                           {(dragProvided: any, snapshot: any) => (
                                             <div
                                               ref={dragProvided.innerRef}
@@ -748,9 +760,10 @@ export default function SubmissionReviewModal({
                                         </DraggableAny>
                                       );
                                     })}
-                                    {provided.placeholder}
-                                  </div>
-                                )}
+                                      {provided.placeholder}
+                                    </div>
+                                  );
+                                }}
                               </Droppable>
                             </DragDropContext>
 
@@ -871,10 +884,12 @@ export default function SubmissionReviewModal({
                                 {allBlanksOk ? (
                                   <>
                                     <Check size={14} strokeWidth={3} />
-                                    Tất cả ô trống đã khớp đúng đáp án
+                                    Đúng {partialBreakdown?.correctParts}/{partialBreakdown?.totalParts} ý — {formatPoints(partialBreakdown?.earnedPoints || 0)}/{formatPoints(q.points)}đ
                                   </>
                                 ) : (
-                                  "Chọn từ cho từng ô trống hoặc bấm từ gợi ý bên dưới"
+                                  <>
+                                    Đúng {partialBreakdown?.correctParts ?? 0}/{partialBreakdown?.totalParts ?? blanksCount} ý — {formatPoints(partialBreakdown?.earnedPoints ?? 0)}/{formatPoints(q.points)}đ
+                                  </>
                                 )}
                               </span>
                               <div className="flex items-center gap-2">

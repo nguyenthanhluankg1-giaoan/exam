@@ -12,6 +12,7 @@ import {
   TextRun,
   UnderlineType,
   VerticalAlign,
+  VerticalMergeType,
   WidthType,
 } from "docx";
 import { Class, Exam, Question, Submission } from "../types";
@@ -138,6 +139,62 @@ export function calculateRawSubmissionScore(
     rawScore += getQuestionScoreBreakdown(q, answers?.[q.id]).rawEarnedPoints;
   });
   return roundScore(rawScore);
+}
+
+export interface SectionScoreBreakdown {
+  mcqCount: number;
+  essayCount: number;
+  mcqPoints: number;
+  essayPoints: number;
+  rawMcqPoints: number;
+  rawEssayPoints: number;
+  totalScore: number;
+}
+
+export function isMcqQuestion(q: Question): boolean {
+  return (
+    q.section === "MCQ" ||
+    (!q.section && (q.type === "single_choice" || q.type === "multiple_choice"))
+  );
+}
+
+export function getSectionScoreBreakdown(
+  questions: Question[],
+  answers: Record<string, any>,
+  manualGrades?: Record<string, number>
+): SectionScoreBreakdown {
+  let mcqCount = 0;
+  let essayCount = 0;
+  let rawMcqPoints = 0;
+  let rawEssayPoints = 0;
+
+  questions.forEach((q) => {
+    const manual = manualGrades?.[q.id];
+    const earned =
+      manual !== undefined
+        ? Number(manual)
+        : getQuestionScoreBreakdown(q, answers?.[q.id]).rawEarnedPoints;
+
+    if (isMcqQuestion(q)) {
+      mcqCount += 1;
+      rawMcqPoints += earned;
+    } else {
+      essayCount += 1;
+      rawEssayPoints += earned;
+    }
+  });
+
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+
+  return {
+    mcqCount,
+    essayCount,
+    mcqPoints: round2(rawMcqPoints),
+    essayPoints: round2(rawEssayPoints),
+    rawMcqPoints,
+    rawEssayPoints,
+    totalScore: roundScore(rawMcqPoints + rawEssayPoints),
+  };
 }
 
 export function evaluateQuestion(
@@ -595,19 +652,18 @@ export function buildSubmissionPDFHtml({
   const className = classes.find((c) => c.id === submission.classId)?.name || "...";
   const headerExamTitle = formatExamHeaderTitle(exam.title, academicYearName);
   const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
-  const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 
-  const mcqQuestions = exam.questions.filter(
-    (q) =>
-      q.section === "MCQ" ||
-      (!q.section && (q.type === "single_choice" || q.type === "multiple_choice"))
+  const mcqQuestions = exam.questions.filter((q) => isMcqQuestion(q));
+  const essayQuestions = exam.questions.filter((q) => !isMcqQuestion(q));
+  const sectionScores = getSectionScoreBreakdown(
+    exam.questions,
+    submission.answers,
+    submission.manualGrades
   );
-  const essayQuestions = exam.questions.filter(
-    (q) =>
-      q.section === "ESSAY" ||
-      (!q.section && q.type !== "single_choice" && q.type !== "multiple_choice")
-  );
-  const smallSize = Math.max(8, pdfFontSizeBase - 4);
+  const mcqScoreText = sectionScores.mcqCount > 0 ? formatPoints(sectionScores.mcqPoints) : "—";
+  const essayScoreText =
+    sectionScores.essayCount > 0 ? formatPoints(sectionScores.essayPoints) : "—";
+  const totalScoreText = formatScore(sectionScores.totalScore);
 
   let questionsHtml = "";
   if (mcqQuestions.length > 0 && essayQuestions.length > 0) {
@@ -651,21 +707,19 @@ export function buildSubmissionPDFHtml({
           </div>
         </div>
         <div style="display: flex; width: 100%; min-height: 92px; box-sizing: border-box;">
+          <div style="width: 19%; border-right: 1px solid #000; box-sizing: border-box; display: flex; flex-direction: column;">
+            <div style="flex: 1; border-bottom: 1px solid #000; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; justify-content: flex-start; font-size: ${pdfFontSizeBase}pt; font-weight: bold; line-height: 1.25; color: #000000; white-space: nowrap;">TN: <span style="margin-left: 4px;">${mcqScoreText}</span></div>
+            <div style="flex: 1; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; justify-content: flex-start; font-size: ${pdfFontSizeBase}pt; font-weight: bold; line-height: 1.25; color: #000000; white-space: nowrap;">TL: <span style="margin-left: 4px;">${essayScoreText}</span></div>
+          </div>
           <div style="width: 23%; border-right: 1px solid #000; box-sizing: border-box; padding: 6px 8px 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;">
             <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; margin-bottom: 6px;">Điểm</div>
-            <div style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26pt; font-weight: bold; line-height: 1; padding-bottom: 6px;">${formatScore(calculateRawSubmissionScore(exam.questions, submission.answers, submission.manualGrades))}</div>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26pt; font-weight: bold; line-height: 1; padding-bottom: 6px; color: #000000;">${totalScoreText}</div>
           </div>
-          <div style="width: 77%; box-sizing: border-box; padding: 6px 12px 10px 12px; display: flex; flex-direction: column;">
+          <div style="width: 58%; box-sizing: border-box; padding: 6px 12px 10px 12px; display: flex; flex-direction: column;">
             <div style="font-weight: bold; text-decoration: underline; font-size: ${pdfFontSizeBase}pt; line-height: 1.25; text-align: center; margin-bottom: 4px;">Nhận xét của giáo viên</div>
             <div style="flex: 1; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-family: 'Great Vibes', cursive; font-weight: 400; font-size: ${Math.round(pdfFontSizeFeedback * 1.55)}pt; line-height: 1.45; letter-spacing: 0.01em; color: #000000; white-space: pre-wrap; word-break: break-word;">${escapeHtml(submission.feedback || "") || "&nbsp;"}</div>
           </div>
         </div>
-      </div>
-
-      <div style="margin: 4px 0 8px 0; font-size: ${smallSize}pt; color: #000000;">
-        <span style="color: #000000; font-weight: bold; margin-right: 12px;">${checkCircleSvg(12)} <span style="margin-left: 2px;">Đúng: ${correct}</span></span>
-        <span style="color: #000000; font-weight: bold; margin-right: 12px;">${crossCircleSvg(12)} <span style="margin-left: 2px;">Sai: ${wrong}</span></span>
-        ${essayOrPractice > 0 ? `<span style="color: #b45309; font-weight: bold;">Tự luận/Thực hành: ${essayOrPractice}</span>` : ""}
       </div>
 
       <div style="margin-top: 2px;">
@@ -691,11 +745,16 @@ export function buildSubmissionDocxChildren(
     "Trường Tiểu học Thạnh Yên 1";
   const className = classes.find((c) => c.id === submission.classId)?.name || "...";
   const headerExamTitle = formatExamHeaderTitle(exam.title, academicYearName);
-  const score = formatScore(
-    calculateRawSubmissionScore(exam.questions, submission.answers, submission.manualGrades)
+  const sectionScores = getSectionScoreBreakdown(
+    exam.questions,
+    submission.answers,
+    submission.manualGrades
   );
+  const mcqScoreText = sectionScores.mcqCount > 0 ? formatPoints(sectionScores.mcqPoints) : "—";
+  const essayScoreText =
+    sectionScores.essayCount > 0 ? formatPoints(sectionScores.essayPoints) : "—";
+  const totalScoreText = formatScore(sectionScores.totalScore);
   const submittedAtDateOnly = format(safeDate(submission.submittedAt), "dd/MM/yyyy");
-  const { correct, wrong, essayOrPractice } = getSubmissionStats(exam, submission);
 
   const cellBorder = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
   const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
@@ -779,22 +838,47 @@ export function buildSubmissionDocxChildren(
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       layout: TableLayoutType.FIXED,
-      columnWidths: [2153, 7207],
+      columnWidths: [1778, 2153, 5429],
       borders: {
         top: noBorder,
         bottom: cellBorder,
         left: cellBorder,
         right: cellBorder,
-        insideHorizontal: noBorder,
+        insideHorizontal: cellBorder,
         insideVertical: cellBorder,
       },
       rows: [
         new TableRow({
-          height: { value: 1180, rule: HeightRule.ATLEAST },
+          height: { value: 590, rule: HeightRule.ATLEAST },
           children: [
             new TableCell({
+              width: { size: 19, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 40, bottom: 40, left: 100, right: 80 },
+              children: [
+                new Paragraph({
+                  spacing: { before: 0, after: 0 },
+                  alignment: AlignmentType.LEFT,
+                  children: [
+                    new TextRun({
+                      text: `TN: ${mcqScoreText}`,
+                      bold: true,
+                      color: "000000",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
               width: { size: 23, type: WidthType.PERCENTAGE },
+              verticalMerge: VerticalMergeType.RESTART,
               verticalAlign: VerticalAlign.TOP,
+              borders: {
+                top: noBorder,
+                bottom: noBorder,
+                left: cellBorder,
+                right: cellBorder,
+              },
               margins: { top: 80, bottom: 100, left: 100, right: 100 },
               children: [
                 new Paragraph({
@@ -811,13 +895,27 @@ export function buildSubmissionDocxChildren(
                 new Paragraph({
                   spacing: { before: 80, after: 40 },
                   alignment: AlignmentType.CENTER,
-                  children: [new TextRun({ text: score.toString(), bold: true, size: 52 })],
+                  children: [
+                    new TextRun({
+                      text: totalScoreText,
+                      bold: true,
+                      color: "000000",
+                      size: 52,
+                    }),
+                  ],
                 }),
               ],
             }),
             new TableCell({
-              width: { size: 77, type: WidthType.PERCENTAGE },
+              width: { size: 58, type: WidthType.PERCENTAGE },
+              verticalMerge: VerticalMergeType.RESTART,
               verticalAlign: VerticalAlign.TOP,
+              borders: {
+                top: noBorder,
+                bottom: noBorder,
+                left: cellBorder,
+                right: cellBorder,
+              },
               margins: { top: 80, bottom: 100, left: 140, right: 140 },
               children: [
                 new Paragraph({
@@ -847,26 +945,51 @@ export function buildSubmissionDocxChildren(
             }),
           ],
         }),
-      ],
-    }),
-    new Paragraph({
-      spacing: { before: 80, after: 40 },
-      children: [
-        new TextRun({ text: "✓ ", bold: true, color: "059669" }),
-        new TextRun({ text: `Đúng: ${correct}`, bold: true, color: "000000" }),
-        new TextRun({ text: "     |     " }),
-        new TextRun({ text: "✗ ", bold: true, color: "E11D48" }),
-        new TextRun({ text: `Sai: ${wrong}`, bold: true, color: "000000" }),
-        ...(essayOrPractice > 0
-          ? [
-              new TextRun({ text: "     |     " }),
-              new TextRun({
-                text: `Tự luận/Thực hành: ${essayOrPractice}`,
-                bold: true,
-                color: "B45309",
-              }),
-            ]
-          : []),
+        new TableRow({
+          height: { value: 590, rule: HeightRule.ATLEAST },
+          children: [
+            new TableCell({
+              width: { size: 19, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 40, bottom: 40, left: 100, right: 80 },
+              children: [
+                new Paragraph({
+                  spacing: { before: 0, after: 0 },
+                  alignment: AlignmentType.LEFT,
+                  children: [
+                    new TextRun({
+                      text: `TL: ${essayScoreText}`,
+                      bold: true,
+                      color: "000000",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 23, type: WidthType.PERCENTAGE },
+              verticalMerge: VerticalMergeType.CONTINUE,
+              borders: {
+                top: noBorder,
+                bottom: cellBorder,
+                left: cellBorder,
+                right: cellBorder,
+              },
+              children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [] })],
+            }),
+            new TableCell({
+              width: { size: 58, type: WidthType.PERCENTAGE },
+              verticalMerge: VerticalMergeType.CONTINUE,
+              borders: {
+                top: noBorder,
+                bottom: cellBorder,
+                left: cellBorder,
+                right: cellBorder,
+              },
+              children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [] })],
+            }),
+          ],
+        }),
       ],
     }),
   ];
